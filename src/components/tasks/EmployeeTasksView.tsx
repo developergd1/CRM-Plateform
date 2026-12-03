@@ -173,33 +173,23 @@ export const EmployeeTasksView: React.FC = () => {
     <div className="flex-1 flex flex-col bg-slate-50 min-h-0 h-full font-sans">
       {/* Top Header */}
       <div className="bg-white border-b border-slate-200 px-6 py-4 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-black text-slate-900 tracking-tight">My Assigned Tasks</h1>
-            <span className="text-[10px] font-bold px-2 py-0.5 bg-teal-50 text-growth-teal border border-teal-200 rounded-full">
-              Deliverables Hub
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Manage your assignments, communicate with clients, and submit verified deliverables
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight">My Assigned Tasks</h1>
 
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => fetchTasks(true)}
             disabled={loading}
-            className="interactive-btn-hover flex items-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+            className="interactive-btn-hover flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold rounded-xl transition-all shadow-sm cursor-pointer"
             title="Refresh Tasks List"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
             <span>Refresh Tasks</span>
           </button>
         </div>
       </div>
 
       {/* View Tabs */}
-      <div className="px-6 py-2.5 border-b border-slate-200 bg-white flex gap-6 text-xs font-bold overflow-x-auto shrink-0">
+      <div className="px-6 py-3 border-b border-slate-200 bg-white flex gap-6 text-sm font-bold overflow-x-auto shrink-0">
         <button
           onClick={() => setViewTab('TODO')}
           className={`pb-2.5 border-b-2 transition-all cursor-pointer ${
@@ -244,7 +234,7 @@ export const EmployeeTasksView: React.FC = () => {
               Loading tasks...
             </div>
           ) : filteredTasks.length === 0 ? (
-            <div className="text-xs text-slate-400 bg-white p-8 rounded-2xl border border-slate-200 text-center font-medium">
+            <div className="h-full flex flex-col items-center justify-center text-sm text-slate-500 bg-white p-8 rounded-2xl border border-slate-200 text-center font-medium">
               No tasks in this view.
             </div>
           ) : (

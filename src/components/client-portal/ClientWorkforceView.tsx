@@ -167,114 +167,118 @@ export const ClientWorkforceView: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div
           onClick={() => setStatusFilter('ALL')}
-          className={`card-premium interactive-box-hover p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
+          className={`p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
             statusFilter === 'ALL'
-              ? 'bg-slate-900 border-slate-900 text-white shadow-md'
-              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+              ? 'bg-slate-100 border-slate-900 ring-2 ring-slate-900 shadow-md'
+              : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
-          <span className="text-[10px] uppercase font-bold block opacity-80">Total Staff</span>
-          <span className={`text-2xl font-black font-mono mt-1 block ${statusFilter === 'ALL' ? 'text-white' : 'text-slate-900'}`}>
+          <span className="text-xs uppercase font-extrabold block text-slate-600">
+            Total Staff
+          </span>
+          <span className="text-2xl font-black font-mono mt-1 block text-slate-900">
             {summary.totalEmployees}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter('WORKING')}
-          className={`card-premium interactive-box-hover p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
+          className={`p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
             statusFilter === 'WORKING'
-              ? 'bg-emerald-600 border-emerald-600 text-white shadow-md'
-              : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-300'
+              ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-600 shadow-md'
+              : 'bg-white border-slate-200 hover:border-emerald-300'
           }`}
         >
-          <span className={`text-[10px] uppercase font-bold block ${statusFilter === 'WORKING' ? 'text-emerald-100' : 'text-emerald-600'}`}>
+          <span className="text-xs uppercase font-extrabold block text-emerald-700">
             Working Now
           </span>
-          <span className={`text-2xl font-black font-mono mt-1 block ${statusFilter === 'WORKING' ? 'text-white' : 'text-emerald-600'}`}>
+          <span className="text-2xl font-black font-mono mt-1 block text-emerald-700">
             {summary.workingCount}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter('IDLE')}
-          className={`card-premium interactive-box-hover p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
+          className={`p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
             statusFilter === 'IDLE'
-              ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-md'
-              : 'bg-white border-slate-200 text-slate-600 hover:border-amber-300'
+              ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-500 shadow-md'
+              : 'bg-white border-slate-200 hover:border-amber-300'
           }`}
         >
-          <span className={`text-[10px] uppercase font-bold block ${statusFilter === 'IDLE' ? 'text-slate-950' : 'text-amber-600'}`}>
+          <span className="text-xs uppercase font-extrabold block text-amber-700">
             Idle Staff
           </span>
-          <span className={`text-2xl font-black font-mono mt-1 block ${statusFilter === 'IDLE' ? 'text-slate-950' : 'text-amber-600'}`}>
+          <span className="text-2xl font-black font-mono mt-1 block text-amber-700">
             {summary.idleCount}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter('ON_BREAK')}
-          className={`card-premium interactive-box-hover p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
+          className={`p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
             statusFilter === 'ON_BREAK'
-              ? 'bg-orange-500 border-orange-500 text-white shadow-md'
-              : 'bg-white border-slate-200 text-slate-600 hover:border-orange-300'
+              ? 'bg-orange-50 border-orange-500 ring-2 ring-orange-500 shadow-md'
+              : 'bg-white border-slate-200 hover:border-orange-300'
           }`}
         >
-          <span className={`text-[10px] uppercase font-bold block ${statusFilter === 'ON_BREAK' ? 'text-orange-100' : 'text-orange-600'}`}>
+          <span className="text-xs uppercase font-extrabold block text-orange-700">
             On Break
           </span>
-          <span className={`text-2xl font-black font-mono mt-1 block ${statusFilter === 'ON_BREAK' ? 'text-white' : 'text-orange-600'}`}>
+          <span className="text-2xl font-black font-mono mt-1 block text-orange-700">
             {summary.onBreakCount}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter('MISSING_CHECKIN')}
-          className={`card-premium interactive-box-hover p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
+          className={`p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
             statusFilter === 'MISSING_CHECKIN'
-              ? 'bg-rose-600 border-rose-600 text-white shadow-md'
-              : 'bg-white border-slate-200 text-slate-600 hover:border-rose-300'
+              ? 'bg-rose-50 border-rose-600 ring-2 ring-rose-600 shadow-md'
+              : 'bg-white border-slate-200 hover:border-rose-300'
           }`}
         >
-          <span className={`text-[10px] uppercase font-bold block ${statusFilter === 'MISSING_CHECKIN' ? 'text-rose-100' : 'text-rose-600'}`}>
+          <span className="text-xs uppercase font-extrabold block text-rose-700">
             Missing Punch
           </span>
-          <span className={`text-2xl font-black font-mono mt-1 block ${statusFilter === 'MISSING_CHECKIN' ? 'text-white' : 'text-rose-600'}`}>
+          <span className="text-2xl font-black font-mono mt-1 block text-rose-700">
             {summary.missingCheckinCount}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter('OFFLINE')}
-          className={`card-premium interactive-box-hover p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
+          className={`p-3.5 rounded-2xl border cursor-pointer transition-all shadow-sm ${
             statusFilter === 'OFFLINE'
-              ? 'bg-slate-700 border-slate-700 text-white shadow-md'
-              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+              ? 'bg-slate-100 border-slate-700 ring-2 ring-slate-700 shadow-md'
+              : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
-          <span className="text-[10px] uppercase font-bold block opacity-80">Offline / Out</span>
-          <span className={`text-2xl font-black font-mono mt-1 block ${statusFilter === 'OFFLINE' ? 'text-white' : 'text-slate-700'}`}>
+          <span className="text-xs uppercase font-extrabold block text-slate-700">
+            Offline / Out
+          </span>
+          <span className="text-2xl font-black font-mono mt-1 block text-slate-800">
             {summary.offlineCount}
           </span>
         </div>
       </div>
 
       {/* FILTER SEARCH BAR */}
-      <div className="panel-premium flex flex-col sm:flex-row items-center gap-3 bg-white border border-slate-200 p-3 rounded-2xl shadow-sm">
+      <div className="panel-premium flex flex-col sm:flex-row items-center gap-3 bg-white border border-slate-200 p-3.5 rounded-2xl shadow-sm">
         <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search assigned employee by name or ID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-teal-500"
+            className="w-full bg-slate-50 border border-slate-300/80 rounded-xl pl-10 pr-3.5 py-2 text-sm text-slate-900 placeholder-slate-500 focus:bg-white focus:outline-none focus:border-teal-500"
           />
         </div>
 
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-teal-500 w-full sm:w-auto"
+          className="bg-slate-50 border border-slate-300/80 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-teal-500 w-full sm:w-auto"
         >
           <option value="ALL">All Statuses</option>
           <option value="WORKING">Working (Active)</option>
@@ -288,20 +292,20 @@ export const ClientWorkforceView: React.FC = () => {
       {/* WORKFORCE TABLE */}
       <div className="panel-premium bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-card">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider border-b border-slate-200 font-mono font-bold">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-100/80 text-slate-700 uppercase text-xs tracking-wider border-b border-slate-200 font-mono font-bold">
               <tr>
-                <th className="py-3.5 px-4">Employee</th>
-                <th className="py-3.5 px-4">Live Status</th>
-                <th className="py-3.5 px-4">Login Time</th>
-                <th className="py-3.5 px-4">Check-In Time</th>
-                <th className="py-3.5 px-4">Active Work Time</th>
-                <th className="py-3.5 px-4">Idle Time</th>
-                <th className="py-3.5 px-4">Breaks</th>
-                <th className="py-3.5 px-4 text-right">Activity Timeline</th>
+                <th className="py-4 px-4">Employee</th>
+                <th className="py-4 px-4">Live Status</th>
+                <th className="py-4 px-4">Login Time</th>
+                <th className="py-4 px-4">Check-In Time</th>
+                <th className="py-4 px-4">Active Work Time</th>
+                <th className="py-4 px-4">Idle Time</th>
+                <th className="py-4 px-4">Breaks</th>
+                <th className="py-4 px-4 text-right">Activity Timeline</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-sans text-slate-700">
+            <tbody className="divide-y divide-slate-100 font-sans text-slate-800">
               {filteredList.length > 0 ? (
                 filteredList.map((item: any) => {
                   const emp = item.employee;
@@ -313,15 +317,15 @@ export const ClientWorkforceView: React.FC = () => {
                   const activePercent = totalSec > 0 ? Math.round((item.activeSeconds / totalSec) * 100) : 0;
 
                   return (
-                    <tr key={emp.id} className="interactive-row-hover hover:bg-teal-50/20 transition cursor-pointer">
+                    <tr key={emp.id} className="interactive-row-hover hover:bg-teal-50/30 transition cursor-pointer">
                       {/* Employee Info */}
-                      <td className="py-3.5 px-4">
-                        <div className="title-interactive-hover font-bold text-slate-900 text-xs inline-block">{emp.fullName}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">
+                      <td className="py-4 px-4">
+                        <div className="title-interactive-hover font-bold text-slate-900 text-sm inline-block">{emp.fullName}</div>
+                        <div className="text-xs text-slate-600 font-mono mt-0.5">
                           <span className="text-growth-teal font-bold">{emp.employeeId}</span> • {emp.designation}
                         </div>
-                        <div className="mt-1 flex items-center gap-1 font-mono text-[10px] text-teal-700 font-bold">
-                          <Clock className="w-3 h-3 text-growth-teal" />
+                        <div className="mt-1 flex items-center gap-1.5 font-mono text-xs text-teal-700 font-bold">
+                          <Clock className="w-3.5 h-3.5 text-growth-teal" />
                           <span>
                             Shift: {emp.shiftStartTime === 'FLEXIBLE'
                               ? 'Flexible (No Late)'
@@ -331,12 +335,12 @@ export const ClientWorkforceView: React.FC = () => {
                       </td>
 
                       {/* Live Status Badge */}
-                      <td className="py-3.5 px-4">{getStatusBadge(item.liveStatus)}</td>
+                      <td className="py-4 px-4">{getStatusBadge(item.liveStatus)}</td>
 
                       {/* Login Time */}
-                      <td className="py-3.5 px-4 font-mono text-slate-700">
+                      <td className="py-4 px-4 font-mono text-slate-800">
                         {loginStr !== '—' ? (
-                          <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                          <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-800 text-xs font-semibold">
                             {loginStr}
                           </span>
                         ) : (
@@ -345,25 +349,25 @@ export const ClientWorkforceView: React.FC = () => {
                       </td>
 
                       {/* Check-In Time */}
-                      <td className="py-3.5 px-4 font-mono">
+                      <td className="py-4 px-4 font-mono">
                         {checkInStr !== '—' ? (
-                          <span className="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-800 font-bold">
+                          <span className="px-2.5 py-1 rounded-md bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold">
                             {checkInStr}
                             {item.isLate && (
-                              <span className="ml-1.5 text-[9px] text-amber-700 font-sans uppercase font-black">
+                              <span className="ml-1.5 text-[10px] text-amber-700 font-sans uppercase font-black">
                                 LATE
                               </span>
                             )}
                           </span>
                         ) : (
-                          <span className="text-rose-500 italic text-[11px]">Not Punched In</span>
+                          <span className="text-rose-600 italic text-xs font-medium">Not Punched In</span>
                         )}
                       </td>
 
                       {/* Active Work Time with Progress */}
-                      <td className="py-3.5 px-4 font-mono">
+                      <td className="py-4 px-4 font-mono">
                         <div className="text-emerald-700 font-bold">{formatSecToHM(item.activeSeconds || 0)}</div>
-                        <div className="w-24 bg-slate-100 rounded-full h-1.5 mt-1 overflow-hidden border border-slate-200">
+                        <div className="w-24 bg-slate-100 rounded-full h-1.5 mt-1.5 overflow-hidden border border-slate-200">
                           <div
                             className="bg-emerald-500 h-1.5 rounded-full"
                             style={{ width: `${activePercent}%` }}
@@ -372,27 +376,27 @@ export const ClientWorkforceView: React.FC = () => {
                       </td>
 
                       {/* Idle Time */}
-                      <td className="py-3.5 px-4 font-mono text-amber-600 font-semibold">
+                      <td className="py-4 px-4 font-mono text-amber-700 font-semibold">
                         {item.idleSeconds > 0 ? formatSecToHM(item.idleSeconds) : '0m'}
                       </td>
 
                       {/* Breaks */}
-                      <td className="py-3.5 px-4 font-mono text-slate-600">
+                      <td className="py-4 px-4 font-mono text-slate-700">
                         {item.totalBreakMinutes > 0 ? `${item.totalBreakMinutes}m` : '0m'}
                         {item.activeBreak && (
-                          <span className="block text-[10px] text-orange-600 font-bold">
+                          <span className="block text-xs text-orange-600 font-bold">
                             Current: {item.activeBreak.breakType}
                           </span>
                         )}
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-4 px-4 text-right">
                         <button
                           onClick={() => fetchTimeline(item)}
-                          className="interactive-btn-hover px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] text-slate-700 inline-flex items-center gap-1 transition"
+                          className="interactive-btn-hover px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 transition cursor-pointer"
                         >
-                          <Eye className="w-3 h-3 text-growth-teal" />
+                          <Eye className="w-3.5 h-3.5 text-growth-teal" />
                           <span>Timeline</span>
                         </button>
                       </td>

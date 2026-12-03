@@ -15,7 +15,7 @@ import {
 import { AdminAccessManager } from './AdminAccessManager';
 import { canAdminAccessPlatform, canAccessAdminTeam } from '@/lib/rbac';
 
-export type PlatformProfile = 'GATEWAY' | 'CMS' | 'HRM' | 'CRM' | 'EMS';
+export type PlatformProfile = 'GATEWAY' | 'CMS' | 'HRM' | 'EMS';
 
 interface AdminPlatformGatewayProps {
   onSelectPlatform: (platform: PlatformProfile) => void;

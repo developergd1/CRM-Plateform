@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     }
 
     let inviterName = 'Platform Administrator';
-    let organizationName = 'Growth India CRM Headquarters';
+    let organizationName = 'Growth India Enterprise Headquarters';
 
     if (invitation.inviterRole === 'CLIENT') {
       let client = null;

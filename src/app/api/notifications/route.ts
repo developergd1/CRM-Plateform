@@ -10,55 +10,47 @@ async function resolveUserRecipientIds(user: any): Promise<string[]> {
 
   if (!user) return [];
 
-  // 1. Direct Employee Profile
+  // Always include the user's own Auth User ID if valid ObjectId
+  if (isValidObjectId(user.id)) {
+    ids.add(user.id);
+  }
+
+  // 1. Direct Employee Profile (for EMPLOYEE, ADMIN, etc.)
   if (user.employeeProfile?.id && isValidObjectId(user.employeeProfile.id)) {
     ids.add(user.employeeProfile.id);
   }
 
-  const emp = await prisma.employee.findFirst({
-    where: {
-      OR: [
-        ...(isValidObjectId(user.id) ? [{ userId: user.id }] : []),
-        ...(user.employeeId ? [{ employeeId: user.employeeId }] : []),
-      ],
-    },
-    select: { id: true },
-  });
-  if (emp?.id && isValidObjectId(emp.id)) {
-    ids.add(emp.id);
+  if (user.role === 'EMPLOYEE' || isAdminOrHR(user.role) || isManagerOrAbove(user.role)) {
+    const emp = await prisma.employee.findFirst({
+      where: {
+        OR: [
+          ...(isValidObjectId(user.id) ? [{ userId: user.id }] : []),
+          ...(user.employeeId ? [{ employeeId: user.employeeId }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    if (emp?.id && isValidObjectId(emp.id)) {
+      ids.add(emp.id);
+    }
   }
 
-  // 2. If user is Client
-  if (user.role === 'CLIENT' || user.clientId) {
+  // 2. Strictly for CLIENT role (never match employees who merely belong to a clientId)
+  if (user.role === 'CLIENT') {
     const client = await prisma.client.findFirst({
       where: {
         OR: [
           ...(isValidObjectId(user.id) ? [{ userId: user.id }] : []),
           ...(user.clientId ? [{ clientId: user.clientId }] : []),
+          ...(isValidObjectId(user.clientId) ? [{ id: user.clientId }] : []),
+          ...(user.parentClientId ? [{ clientId: user.parentClientId }] : []),
+          ...(isValidObjectId(user.parentClientId) ? [{ id: user.parentClientId }] : []),
         ],
       },
-      select: { id: true, employees: { select: { id: true } } },
-    });
-    if (client) {
-      if (isValidObjectId(client.id)) ids.add(client.id);
-      // Also include client's team employees so client can view workforce notifications
-      for (const e of client.employees || []) {
-        if (isValidObjectId(e.id)) ids.add(e.id);
-      }
-    }
-  }
-
-  // 3. If user is Admin / HR / Manager
-  if (isAdminOrHR(user.role) || isManagerOrAbove(user.role)) {
-    const adminEmployees = await prisma.employee.findMany({
-      where: {
-        status: { in: ['ACTIVE', 'ON_LEAVE', 'PROBATION'] },
-      },
       select: { id: true },
-      take: 20,
     });
-    for (const ae of adminEmployees) {
-      if (isValidObjectId(ae.id)) ids.add(ae.id);
+    if (client?.id && isValidObjectId(client.id)) {
+      ids.add(client.id);
     }
   }
 
@@ -82,7 +74,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const [unreadCount, notifications] = await Promise.all([
+    const [unreadCount, rawNotifications] = await Promise.all([
       prisma.notification.count({
         where: {
           recipientId: { in: recipientIds },
@@ -97,6 +89,37 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: 'desc' },
       }),
     ]);
+
+    // Strictly sanitize actionUrl per role so no cross-portal redirects can ever happen
+    const notifications = rawNotifications.map((n) => {
+      let safeUrl = n.actionUrl;
+      if (safeUrl) {
+        if (user.role === 'EMPLOYEE') {
+          if (
+            safeUrl.startsWith('/client') ||
+            safeUrl.startsWith('/growthIndia') ||
+            safeUrl.startsWith('/workforce') ||
+            safeUrl.startsWith('/tasks')
+          ) {
+            if (n.entityType === 'TASK') safeUrl = '/employee?tab=tasks';
+            else if (n.entityType === 'LEAVE') safeUrl = '/employee?tab=leave';
+            else if (n.entityType === 'ATTENDANCE') safeUrl = '/employee?tab=attendance';
+            else safeUrl = '/employee';
+          } else if (safeUrl.startsWith('/employee/attendance?tab=work-regularization')) {
+            safeUrl = '/employee?tab=attendance';
+          }
+        } else if (user.role === 'CLIENT') {
+          if (!safeUrl.startsWith('/client')) {
+            if (n.entityType === 'TASK') safeUrl = '/client?tab=tasks';
+            else if (n.entityType === 'LEAVE') safeUrl = '/client?tab=leave';
+            else if (n.entityType === 'ATTENDANCE' || n.entityType === 'REGULARIZATION') safeUrl = '/client?tab=attendance';
+            else if (n.entityType === 'EMPLOYEE') safeUrl = '/client?tab=employees';
+            else safeUrl = '/client';
+          }
+        }
+      }
+      return { ...n, actionUrl: safeUrl };
+    });
 
     return NextResponse.json({
       success: true,

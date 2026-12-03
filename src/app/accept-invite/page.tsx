@@ -154,7 +154,7 @@ function AcceptInviteContent() {
           </div>
           <h2 className="text-xl font-black text-white">Account Activated Successfully!</h2>
           <p className="text-xs text-slate-300">
-            Welcome to Growth India CRM Platform. Redirecting you to your workspace now...
+            Welcome to Growth India Enterprise Platform. Redirecting you to your workspace now...
           </p>
           <div className="animate-spin rounded-full h-5 w-5 border-2 border-emerald-400 border-t-transparent mx-auto" />
         </div>
@@ -291,7 +291,7 @@ function AcceptInviteContent() {
           </form>
 
           <p className="text-[11px] text-slate-500 text-center">
-            By activating your account, you agree to Growth India CRM Platform security governance & audit policies.
+            By activating your account, you agree to Growth India Enterprise Platform security governance & audit policies.
           </p>
         </div>
       </div>

@@ -43,10 +43,13 @@ import {
   FolderLock,
   CreditCard,
   Target,
+  Download,
   FileCheck2,
   PieChart,
   LifeBuoy,
   FileSpreadsheet,
+  Menu,
+  X,
 } from 'lucide-react';
 import { AddEmployeeModal } from '@/components/employees/AddEmployeeModal';
 import { EmployeeOnboardingWizard } from '@/components/employees/EmployeeOnboardingWizard';
@@ -75,6 +78,7 @@ import { HrmHelpdeskView } from '../hrm/helpdesk/HrmHelpdeskView';
 import { EmployeeLifecycleView } from '../lifecycle/EmployeeLifecycleView';
 
 import { clientCache } from '@/lib/client-cache';
+import { exportRecordsToExcel } from '@/lib/excel-export';
 
 export interface ClientPortalShellProps {
   initialTab?: string;
@@ -117,8 +121,7 @@ export const getSectionForTab = (rawTab: string | null | undefined): ClientSecti
   if (!rawTab) return 'GATEWAY';
   const t = rawTab.toLowerCase().trim();
   if (t === 'gateway') return 'GATEWAY';
-  if (['overview', 'employees', 'onboarding'].includes(t)) return 'WORKSPACE';
-  if (['attendance', 'timesheets', 'reports', 'workforce', 'leave', 'tasks', 'documents'].includes(t)) return 'EMS';
+  if (['overview', 'employees', 'onboarding', 'attendance', 'timesheets', 'reports', 'workforce', 'leave', 'tasks', 'documents'].includes(t)) return 'WORKSPACE';
   if (t.startsWith('hrm-') || t === 'hrm') return 'HRM';
   if (['subscription', 'history', 'requests', 'shared-access'].includes(t)) return 'SECURITY';
   return 'WORKSPACE';
@@ -127,11 +130,16 @@ export const getSectionForTab = (rawTab: string | null | undefined): ClientSecti
 export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab = 'overview' }) => {
   const { user, loading: authLoading, logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && !user) {
-      if (typeof window !== 'undefined') {
-        window.location.href = '/';
+    if (!authLoading) {
+      if (!user) {
+        if (typeof window !== 'undefined') window.location.href = '/';
+      } else if (user.role !== 'CLIENT') {
+        if (typeof window !== 'undefined') {
+          window.location.href = user.role === 'EMPLOYEE' ? '/employee' : '/growthIndia';
+        }
       }
     }
   }, [user, authLoading]);
@@ -224,9 +232,24 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
       setSelectedSection(getSectionForTab(canonical));
     };
 
+    const handlePortalNavigate = (e: Event) => {
+      const customEvent = e as CustomEvent<{ url?: string }>;
+      const url = customEvent?.detail?.url;
+      if (!url) return;
+      try {
+        const parsed = new URL(url, window.location.origin);
+        const tabParam = parsed.searchParams.get('tab');
+        if (tabParam) {
+          selectTab(tabParam);
+        }
+      } catch (err) {}
+    };
+
     window.addEventListener('popstate', handlePopState);
+    window.addEventListener('portal-navigate', handlePortalNavigate);
     return () => {
       window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('portal-navigate', handlePortalNavigate);
     };
   }, [initialTab]);
 
@@ -514,23 +537,27 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
   // Dynamic module navigation based on client entitlements
   const assigned = ((user as any)?.assignedModules && (user as any).assignedModules.length > 0)
     ? (user as any).assignedModules.map((m: string) => m.toUpperCase())
-    : ['EMS'];
+    : ['CMS'];
 
   const userDelegatedPerms: string[] = (user as any)?.delegatedPermissions || [];
-  const hasEMS = assigned.includes('EMS') || (user?.isDelegated && userDelegatedPerms.some((p) => ['overview', 'employees', 'attendance', 'tasks', 'documents', 'onboarding'].includes(p)));
+  const hasEMS = assigned.includes('CMS') || assigned.includes('EMS') || (user?.isDelegated && userDelegatedPerms.some((p) => ['overview', 'employees', 'attendance', 'tasks', 'documents', 'onboarding'].includes(p)));
   const hasHRM = assigned.includes('HRM') || (user?.isDelegated && userDelegatedPerms.some((p) => p.startsWith('hrm-')));
 
   const navSections: ClientNavSection[] = [
-    ...(hasEMS ? [{
-      id: 'EMS' as ClientSectionId,
-      title: 'TIME & WORKFORCE (EMS)',
+    {
+      id: 'WORKSPACE' as ClientSectionId,
+      title: 'WORKFORCE & TEAM',
       items: [
-        { id: 'attendance', label: 'Attendance & Timesheets', icon: Calendar },
-        { id: 'leave', label: 'Leave Management', icon: Briefcase, badge: pendingLeaveCount },
-        { id: 'tasks', label: 'Tasks & Follow-ups', icon: Activity },
-        { id: 'documents', label: 'Employee Documents', icon: FolderLock },
+        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+        ...(hasEMS ? [
+          { id: 'employees', label: `My Employees (${totalStaff})`, icon: Users },
+          { id: 'onboarding', label: 'Employee Onboarding', icon: UserPlus },
+          { id: 'attendance', label: 'Attendance & Timesheets', icon: Calendar },
+          { id: 'leave', label: 'Leave Management', icon: Briefcase, badge: pendingLeaveCount },
+          { id: 'tasks', label: 'Tasks & Follow-ups', icon: Activity },
+        ] : []),
       ],
-    }] : []),
+    },
     ...(hasHRM ? [{
       id: 'HRM' as ClientSectionId,
       title: 'HUMAN RESOURCES (HRM)',
@@ -544,17 +571,6 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
         { id: 'hrm-organization', label: 'Organization Units', icon: Building2 },
       ],
     }] : []),
-    {
-      id: 'WORKSPACE' as ClientSectionId,
-      title: 'WORKSPACE',
-      items: [
-        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-        ...(hasEMS ? [
-          { id: 'employees', label: `My Employees (${totalStaff})`, icon: Users },
-          { id: 'onboarding', label: 'Employee Onboarding', icon: UserPlus },
-        ] : []),
-      ],
-    },
     {
       id: 'SECURITY' as ClientSectionId,
       title: 'SECURITY & GOVERNANCE',
@@ -570,37 +586,28 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
   ];
 
   const availableSections = [
-    ...(hasEMS ? [{
-      id: 'EMS' as ClientSectionId,
-      code: 'EMS',
-      title: 'Time & Workforce Management',
-      subtitle: 'Attendance, Timesheets, Leaves & Tasks',
+    {
+      id: 'WORKSPACE' as ClientSectionId,
+      code: 'CMS',
+      title: 'Workforce & Team',
+      subtitle: 'Overview, Staff, Attendance, Leaves & Tasks',
       icon: Calendar,
-      defaultTab: 'attendance',
-      optionsSummary: 'Attendance • Leaves • Tasks • Documents',
-    }] : []),
+      defaultTab: 'overview',
+      optionsSummary: 'Overview • Employees • Attendance • Tasks',
+    },
     ...(hasHRM ? [{
       id: 'HRM' as ClientSectionId,
       code: 'HRM',
-      title: 'Human Resource Management',
+      title: 'HR & Payroll',
       subtitle: 'Recruitment ATS, Payroll, Lifecycle & PMS',
       icon: Users,
       defaultTab: 'hrm-dashboard',
       optionsSummary: 'HRM Dashboard • Lifecycle • Payroll • ATS',
     }] : []),
     {
-      id: 'WORKSPACE' as ClientSectionId,
-      code: 'WORKSPACE',
-      title: 'Workspace Portal',
-      subtitle: 'Overview, Staff Directory & Onboarding',
-      icon: Building2,
-      defaultTab: 'overview',
-      optionsSummary: 'Overview • My Employees • Onboarding',
-    },
-    {
       id: 'SECURITY' as ClientSectionId,
       code: 'SECURITY',
-      title: 'Security & Governance Engine',
+      title: 'Access & Security',
       subtitle: 'Subscriptions, Access Control & Logs',
       icon: ShieldCheck,
       defaultTab: 'subscription',
@@ -630,6 +637,16 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
       }
     }
   }, [user?.isDelegated, user?.delegatedPermissions, activeTab]);
+
+  if (authLoading || !user || user.role !== 'CLIENT') {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center space-y-4">
+        <GrowthIndiaLogo size="lg" />
+        <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-200 border-t-teal-600" />
+        <p className="text-xs text-slate-500 font-medium">Verifying Client Workspace Access...</p>
+      </div>
+    );
+  }
 
   // 1. GATEWAY MODE: Big, bold Title-based boxes that float in from left and right
   if (selectedSection === 'GATEWAY') {
@@ -671,11 +688,11 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
             <NotificationBell variant="light" />
 
             {/* User details */}
-            <div className="text-right hidden md:block">
-              <p className="text-xs font-bold text-slate-900 leading-tight">{user?.fullName || 'Client Administrator'}</p>
-              <p className="text-[10px] font-mono text-slate-500 leading-tight">{user?.companyName || user?.clientId}</p>
+            <div className="text-right hidden md:flex flex-col justify-center py-0.5">
+              <p className="text-sm font-bold text-slate-900 leading-snug">{user?.fullName || 'Client Administrator'}</p>
+              <p className="text-xs font-medium text-slate-600 leading-snug">{user?.companyName || user?.clientId}</p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-[#0D9488] text-white flex items-center justify-center font-bold text-xs shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-[#0D9488] text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
               {user?.fullName?.charAt(0) || 'C'}
             </div>
 
@@ -690,64 +707,54 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
           </div>
         </header>
 
-        {/* Main Content Area */}
-        <main className="flex-1 flex flex-col justify-center py-4 md:py-6 my-auto overflow-y-auto z-10">
-          {/* Title */}
-          <div className="text-center max-w-xl mx-auto mb-6 md:mb-10 shrink-0 px-4">
-            <h1 className="text-2xl md:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Select Operating Workspace
-            </h1>
-          </div>
+        {/* Main Content Area (Clean Minimal Hub matching CMS Modules) */}
+        <main className="flex-1 flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8 overflow-y-auto z-10">
+          <div className="max-w-5xl w-full mx-auto my-auto">
+            <div
+              className={`grid gap-4 lg:gap-5 ${
+                availableSections.length <= 2
+                  ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl mx-auto'
+                  : availableSections.length === 3
+                  ? 'grid-cols-1 sm:grid-cols-3 max-w-4xl mx-auto'
+                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+              }`}
+            >
+              {availableSections.map((sec, idx) => {
+                const isLeft = idx < Math.ceil(availableSections.length / 2);
+                const SecIcon = sec.icon;
+                const cleanTitle = sec.title;
 
-          {/* Title-Based Boxes Grid (Flows left from left, right from right in a single horizontal line) */}
-          <div
-            className={`grid gap-4 xl:gap-6 mx-auto w-full px-4 ${
-              availableSections.length <= 2
-                ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl'
-                : availableSections.length === 3
-                ? 'grid-cols-1 sm:grid-cols-3 max-w-4xl'
-                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 max-w-6xl'
-            }`}
-          >
-            {availableSections.map((sec, idx) => {
-              const isLeft = idx < Math.ceil(availableSections.length / 2);
-              const SecIcon = sec.icon;
-              return (
-                <div
-                  key={sec.id}
-                  onClick={() => handleSelectSection(sec.id, sec.defaultTab)}
-                  className={`${
-                    isLeft ? 'animate-flow-left' : 'animate-flow-right'
-                  } group relative bg-white hover:bg-slate-50/80 border-2 border-slate-200 hover:border-[#0D9488] rounded-2xl p-5 md:p-6 transition-all duration-300 shadow-sm hover:shadow-xl hover:-translate-y-1.5 cursor-pointer flex flex-col justify-between items-center text-center`}
-                >
-                  {/* Top Icon */}
-                  <div className="w-12 h-12 rounded-xl bg-[#0D9488]/10 border border-[#0D9488]/20 flex items-center justify-center text-[#0D9488] group-hover:scale-110 group-hover:bg-[#0D9488] group-hover:text-white transition-all duration-300 shadow-xs mb-3">
-                    <SecIcon className="w-6 h-6" />
-                  </div>
+                return (
+                  <div
+                    key={sec.id}
+                    onClick={() => handleSelectSection(sec.id, sec.defaultTab)}
+                    className={`${
+                      isLeft ? 'animate-flow-left' : 'animate-flow-right'
+                    } group relative bg-white hover:bg-slate-50/70 border border-slate-200 hover:border-[#0D9488] rounded-2xl p-6 transition-all duration-300 shadow-sm hover:shadow-xl hover:-translate-y-1.5 cursor-pointer flex flex-col justify-between items-center text-center`}
+                  >
+                    {/* Top Icon */}
+                    <div className="w-12 h-12 rounded-xl bg-[#0D9488]/10 border border-[#0D9488]/20 flex items-center justify-center text-[#0D9488] group-hover:scale-110 group-hover:bg-[#0D9488] group-hover:text-white transition-all duration-300 shadow-xs mb-3">
+                      <SecIcon className="w-6 h-6" />
+                    </div>
 
-                  {/* Prominent Bold Letters (Medium Size) */}
-                  <div className="my-auto py-2">
-                    <h2 className="text-2xl md:text-3xl font-black text-slate-900 group-hover:text-[#0D9488] tracking-tight transition-colors">
-                      {sec.code}
-                    </h2>
-                    <p className="text-xs font-bold text-slate-600 mt-1 transition-colors">
-                      {sec.title}
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-1 line-clamp-1">
-                      {sec.optionsSummary}
-                    </p>
-                  </div>
+                    {/* Clean Bold Title Only */}
+                    <div className="my-auto py-3">
+                      <h2 className="text-xl font-black text-slate-900 group-hover:text-[#0D9488] tracking-tight transition-colors">
+                        {cleanTitle}
+                      </h2>
+                    </div>
 
-                  {/* Launch Button */}
-                  <div className="w-full pt-3">
-                    <div className="w-full py-2.5 px-3 rounded-xl bg-slate-100 group-hover:bg-[#0D9488] text-slate-700 group-hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all duration-300 shadow-xs group-hover:shadow-md">
-                      <span>Enter {sec.code}</span>
-                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1.5 transition-transform duration-300" />
+                    {/* Launch Button */}
+                    <div className="w-full pt-3">
+                      <div className="w-full py-2.5 px-3 rounded-xl bg-slate-100 group-hover:bg-[#0D9488] text-slate-700 group-hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all duration-300 shadow-xs group-hover:shadow-md">
+                        <span>Open Module</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform duration-300" />
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </main>
 
@@ -778,40 +785,43 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
     <div className="flex h-screen bg-slate-100/70 overflow-hidden font-sans">
       <PresenceTracker activeTab={activeTab} />
 
-      {/* LEFT SIDEBAR (Clean Light Theme with Active Section Only) */}
-      <aside className="w-64 bg-white text-slate-800 flex flex-col shrink-0 border-r border-slate-200 select-none">
-        {/* Brand Header */}
-        <div className="h-16 flex items-center px-5 border-b border-slate-200 bg-white">
-          <GrowthIndiaLogo size="sm" />
-        </div>
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-40 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
 
-        {/* Section Header with Quick Hub Switcher (Replaces the old Client Title Bar) */}
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-          <div className="flex items-center gap-2 min-w-0">
-            <currentSectionMeta.icon className="w-4 h-4 text-teal-600 shrink-0" />
-            <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 truncate">
-              {currentSectionMeta.code} Suite
-            </span>
-          </div>
+      {/* LEFT SIDEBAR (Clean Light Theme + Responsive Drawer matching Employee Portal) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-72 bg-white text-slate-800 flex flex-col shrink-0 border-r border-slate-200 select-none transform transition-all duration-300 ease-out lg:static lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+      >
+        {/* Brand Header */}
+        <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200 bg-white">
+          <GrowthIndiaLogo size="sm" />
           <button
             type="button"
-            onClick={() => {
-              setSelectedSection('GATEWAY');
-              try { localStorage.removeItem('gi_client_selected_section'); } catch {}
-            }}
-            className="text-[10px] font-bold text-teal-600 hover:text-teal-800 flex items-center gap-1 shrink-0 px-2 py-1 rounded-lg hover:bg-teal-50 transition-colors cursor-pointer"
-            title="Return to Workspace Hub"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            aria-label="Close navigation menu"
           >
-            <ArrowLeft className="w-3 h-3" />
-            <span>Hub</span>
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Navigation Links Area (Filtered strictly to active Title / Section) */}
-        <div className="flex-1 overflow-y-auto py-3 px-3 space-y-1">
-          <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            {activeSectionNav?.title || currentSectionMeta.title}
-          </div>
+        {/* Active Suite Badge */}
+        <div className="mx-4 mt-4 p-3 bg-teal-50 border border-teal-200 rounded-xl flex items-center gap-2.5 shadow-xs">
+          <currentSectionMeta.icon className="w-4 h-4 text-teal-700 shrink-0" />
+          <span className="text-xs font-extrabold uppercase tracking-wider text-teal-950 truncate">
+            {currentSectionMeta.code === 'EMS' ? 'CMS' : currentSectionMeta.code} Suite
+          </span>
+        </div>
+
+        {/* Navigation Links Area */}
+        <div className="flex-1 overflow-y-auto py-4 px-3.5 space-y-1.5">
           {activeSectionNav?.items.filter((item) => isAllowed(item.id)).map((item) => {
             const ItemIcon = item.icon;
             const isActive = activeTab === item.id;
@@ -820,17 +830,20 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
               <button
                 key={item.id}
                 type="button"
-                onClick={() => selectTab(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer group ${
+                onClick={() => {
+                  selectTab(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer group ${
                   isActive
-                    ? 'bg-teal-600 text-white font-bold shadow-xs'
-                    : 'text-slate-600 hover:text-teal-700 hover:bg-teal-50/70 hover:font-bold'
+                    ? 'bg-teal-600 text-white font-bold shadow-sm'
+                    : 'text-slate-700 hover:text-teal-800 hover:bg-teal-50/80 hover:translate-x-0.5'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <ItemIcon
-                    className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
-                      isActive ? 'text-white' : 'text-slate-400 group-hover:text-teal-600'
+                    className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                      isActive ? 'text-white' : 'text-slate-500 group-hover:text-teal-600'
                     }`}
                   />
                   <span className="truncate">{item.label}</span>
@@ -840,7 +853,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   )}
                   {Boolean(item.badge && item.badge > 0) && (
-                    <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black ${
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
                       isActive ? 'bg-white text-teal-700' : 'bg-teal-600 text-white animate-pulse'
                     }`}>
                       {item.badge}
@@ -852,31 +865,50 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
           })}
         </div>
 
-        {/* DOWN-LEFT PROFILE CARD + QUICK SIGN OUT */}
-        <div className="p-3 border-t border-slate-200 bg-slate-50/70 space-y-2.5">
-          <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
+        {/* DOWN-LEFT PROFILE CARD (Clickable to open Client Profile) + QUICK SIGN OUT */}
+        <div className="p-4 border-t border-slate-200 bg-slate-50/80 space-y-2.5">
+          <div
+            className={`p-3 rounded-2xl bg-white border transition-all shadow-xs space-y-3 ${
+              activeTab === 'profile'
+                ? 'border-teal-500 ring-2 ring-teal-500/20'
+                : 'border-slate-200'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                selectTab('profile');
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-3 text-left rounded-xl p-1.5 -m-1.5 hover:bg-teal-50/70 transition-all cursor-pointer group"
+              title="Click to open Organization & Profile"
+            >
+              <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center font-bold text-base shrink-0 shadow-xs group-hover:scale-105 transition-transform">
                 {user?.fullName?.charAt(0) || 'C'}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-slate-900 truncate leading-tight" title={user?.fullName}>
-                  {user?.fullName || 'Client User'}
-                </p>
-                <p className="text-[10px] font-mono text-slate-400 truncate leading-tight" title={user?.companyName}>
-                  {user?.clientId || 'CLI-0000'} • <span className="font-bold text-teal-700">{user?.companyName || 'Corporate Client'}</span>
-                </p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-sm font-bold text-slate-900 truncate leading-snug group-hover:text-teal-700 transition-colors" title={user?.fullName}>
+                    {user?.fullName || 'Client User'}
+                  </p>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </div>
+                <div className="flex items-center gap-1.5 mt-1">
+                  <span className="font-mono text-xs font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200 truncate">
+                    {user?.clientId || 'CLI-0000'}
+                  </span>
+                </div>
               </div>
-            </div>
+            </button>
 
             <button
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all cursor-pointer disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-semibold text-slate-700 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all cursor-pointer disabled:opacity-50"
               title="Sign Out to Login"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
               <span>{signingOut ? 'Signing Out...' : 'Sign Out'}</span>
             </button>
           </div>
@@ -885,138 +917,65 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
 
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50 text-slate-800">
-        {/* Top Header */}
-        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0 shadow-sm sticky top-0 z-30">
-          <div className="flex items-center gap-3">
-            <h1 className="title-interactive-hover text-base font-black text-slate-800">
-              {activeTab === 'overview' && 'Client Dashboard Overview'}
-              {activeTab === 'employees' && 'My Employees Directory & Governance'}
-              {activeTab === 'attendance' && 'Attendance, Timesheets & Workforce Suite'}
-              {activeTab === 'leave' && 'Employee Leave & Absence Governance'}
-              {activeTab === 'tasks' && 'Task & Follow-up Management'}
-              {activeTab === 'documents' && 'Corporate Employee Document Vault'}
-              {activeTab === 'subscription' && 'Subscription Quotas & Module Entitlements'}
-              {activeTab === 'history' && 'Security Block & Audit History'}
-              {activeTab === 'requests' && 'Employee Password Reset Queue'}
-              {activeTab === 'shared-access' && 'Shared Team Access & Delegated RBAC'}
-              {/* HRM tabs */}
-              {activeTab === 'hrm-dashboard' && 'Human Resources Intelligence Dashboard'}
-              {activeTab === 'hrm-lifecycle' && 'Employee Lifecycle & Governance Board'}
-              {activeTab === 'hrm-recruitment' && 'Talent Acquisition & Job Openings'}
-              {activeTab === 'hrm-payroll' && 'Payroll, Salary Structures & Slips'}
-              {activeTab === 'hrm-performance' && 'Performance & Quarterly OKRs'}
-              {activeTab === 'hrm-helpdesk' && 'Employee Helpdesk & Grievance Tickets'}
-              {activeTab === 'hrm-organization' && 'Departments & Organization Structure'}
+        {/* Top Header (Clean Left Title + Right Controls & Back Button) */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between shrink-0 shadow-xs sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 shrink-0"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+              {user?.companyName || 'Client Workspace'}
             </h1>
-            <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded text-[10px] font-mono font-bold bg-teal-50 text-growth-teal border border-teal-200">
-              {user?.companyName}
-            </span>
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* Section Switcher Dropdown */}
-            <div className="relative" ref={sectionDropdownRef}>
-              <button
-                type="button"
-                onClick={() => setSectionDropdownOpen(!sectionDropdownOpen)}
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 shadow-xs hover:border-teal-600 hover:bg-slate-50 transition-all text-xs font-semibold text-slate-800 cursor-pointer"
-                title="Switch Operating Workspace"
-              >
-                <div className="w-2 h-2 rounded-full bg-teal-600 animate-pulse shrink-0" />
-                <span className="font-bold text-slate-900 hidden sm:inline">{currentSectionMeta.code}</span>
-                <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${sectionDropdownOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              {sectionDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white shadow-xl border border-slate-200 p-1.5 z-50 animate-fadeIn divide-y divide-slate-100">
-                  <div className="p-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedSection('GATEWAY');
-                        setSectionDropdownOpen(false);
-                        try { localStorage.removeItem('gi_client_selected_section'); } catch {}
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-teal-50 hover:text-teal-800 transition-colors text-left cursor-pointer"
-                    >
-                      <LayoutGrid className="w-4 h-4 text-slate-400" />
-                      <div>
-                        <div className="font-black">Workspace Hub</div>
-                        <div className="text-[10px] text-slate-400 font-normal">Return to all section boxes</div>
-                      </div>
-                    </button>
-                  </div>
-
-                  <div className="p-1 space-y-0.5">
-                    {availableSections.map((sec) => {
-                      const SecIcon = sec.icon;
-                      const isCurrent = selectedSection === sec.id;
-                      return (
-                        <button
-                          key={sec.id}
-                          type="button"
-                          onClick={() => {
-                            handleSelectSection(sec.id, sec.defaultTab);
-                            setSectionDropdownOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-colors text-left cursor-pointer ${
-                            isCurrent
-                              ? 'bg-teal-50 text-teal-800'
-                              : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <SecIcon className={`w-4 h-4 ${isCurrent ? 'text-teal-600' : 'text-slate-400'}`} />
-                            <div>
-                              <div className="font-black">{sec.code}</div>
-                              <div className="text-[10px] text-slate-400 font-normal">{sec.title}</div>
-                            </div>
-                          </div>
-                          {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-teal-600" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
+            {/* Password Reset Requests Button */}
             <button
-              onClick={handleRefreshCurrentSection}
-              disabled={sectionRefreshing || loading}
-              className="interactive-btn-hover flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
-              title="Refresh Current Section"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${sectionRefreshing || loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-
-            <NotificationBell variant="light" />
-
-            <button
+              type="button"
               onClick={() => selectTab('requests')}
-              className={`interactive-btn-hover relative flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
+              className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border shadow-xs transition-all cursor-pointer ${
                 activeTab === 'requests'
-                  ? 'bg-amber-600 text-white shadow'
-                  : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200'
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200'
               }`}
               title="View Employee Password Reset Requests"
             >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Password Requests</span>
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Reset Requests</span>
               {pendingResetCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-black animate-pulse">
+                <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black animate-pulse">
                   {pendingResetCount}
                 </span>
               )}
             </button>
 
+            <NotificationBell variant="light" />
+
             <button
+              type="button"
               onClick={() => selectTab('onboarding')}
-              className="interactive-btn-hover flex items-center gap-1.5 px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+              className="interactive-btn-hover hidden sm:flex items-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5" />
               <span>Onboard Staff</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSection('GATEWAY');
+                try { localStorage.removeItem('gi_client_selected_section'); } catch {}
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-rose-600 text-[#0D9488] hover:text-white border border-teal-200 hover:border-rose-600 text-xs font-bold transition-all shrink-0 cursor-pointer"
+              title="Back to Modules"
+            >
+              <span>Back to Modules</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </header>
@@ -1029,38 +988,33 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
         )}
 
         {/* Scrollable Main Content */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 bg-slate-50 text-slate-800 space-y-6">
-          <div className="max-w-7xl mx-auto space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 text-slate-800 space-y-6">
+          <div className="w-full max-w-[1600px] mx-auto space-y-6">
             {(activeTab === 'overview' || activeTab === 'dashboard' || activeTab === 'dash-overview') && (
               <div className="space-y-6">
-                {/* Welcome Banner */}
+                {/* Welcome Banner (Clean & Non-Repetitive) */}
                 <div className="card-premium interactive-box-hover bg-white rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 border border-slate-200">
-                  <div>
-                    <div className="inline-flex items-center gap-2 px-3 py-1 bg-amber-50 rounded-full text-xs font-semibold text-amber-700 mb-2 border border-amber-200/50">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Corporate Client Workspace</span>
-                    </div>
+                  <div className="space-y-1">
                     <button
                       type="button"
                       onClick={() => selectTab('employees')}
-                      className="text-2xl font-black text-left text-slate-900 hover:text-teal-700 transition-all flex items-center gap-2 group/c cursor-pointer"
-                      title="Click to view all employees enrolled under your company"
+                      className="text-2xl sm:text-3xl font-black text-left text-slate-900 hover:text-teal-700 transition-all flex items-center gap-2 group/c cursor-pointer"
+                      title="View all employees enrolled under your company"
                     >
                       <span className="title-interactive-hover">{user?.companyName}</span>
                       <ArrowUpRight className="w-5 h-5 text-teal-600 opacity-70 group-hover/c:opacity-100 group-hover/c:translate-x-0.5 group-hover/c:-translate-y-0.5 transition-all" />
                     </button>
-                    <p className="subtitle-interactive-hover text-xs text-slate-500 mt-1">
-                      Client ID: <span className="font-mono font-bold text-teal-700">{user?.clientId}</span> • Contact Person: {user?.fullName}
+                    <p className="text-sm text-slate-600 font-medium">
+                      Managed by <span className="font-bold text-slate-800">{user?.fullName}</span>
                     </p>
                   </div>
 
-                  <button
-                    onClick={() => selectTab('onboarding')}
-                    className="interactive-btn-hover flex items-center gap-2 px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all self-start md:self-auto cursor-pointer"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>Onboard New Employee</span>
-                  </button>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-full text-xs font-bold text-emerald-700">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                      ACTIVE ORGANIZATION
+                    </span>
+                  </div>
                 </div>
 
                 {/* KPI Cards */}
@@ -1114,109 +1068,6 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                   </div>
                 </div>
 
-                {/* Assigned Modules Launchpad */}
-                {(() => {
-                  const hasEMS = true;
-                  const hasCRM = true;
-                  const hasHRM = true;
-                  return (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* EMS Card */}
-                  <div
-                    onClick={() => hasEMS && selectTab('attendance')}
-                    className={`card-premium interactive-box-hover rounded-2xl p-5 border transition-all ${
-                      hasEMS
-                        ? 'bg-white border-slate-200 hover:border-teal-500 cursor-pointer shadow-xs'
-                        : 'bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${hasEMS ? 'bg-teal-50 text-teal-700' : 'bg-slate-200 text-slate-400'}`}>
-                          <Calendar className="w-4 h-4" />
-                        </div>
-                        <h4 className="font-bold text-slate-900 text-xs">Workforce & EMS</h4>
-                      </div>
-                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${hasEMS ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'}`}>
-                        {hasEMS ? 'ACTIVE' : 'LOCKED'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed mb-3">
-                      Track staff attendance, daily timesheets, leave policies, and security governance.
-                    </p>
-                    {hasEMS && (
-                      <div className="text-[11px] font-bold text-teal-700 flex items-center gap-1 group-hover:underline">
-                        <span>Launch Attendance Suite</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* CRM Card */}
-                  <div
-                    onClick={() => hasCRM && selectTab('crm-dashboard')}
-                    className={`card-premium interactive-box-hover rounded-2xl p-5 border transition-all ${
-                      hasCRM
-                        ? 'bg-white border-slate-200 hover:border-amber-500 cursor-pointer shadow-xs'
-                        : 'bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${hasCRM ? 'bg-amber-50 text-amber-600' : 'bg-slate-200 text-slate-400'}`}>
-                          <Layers className="w-4 h-4" />
-                        </div>
-                        <h4 className="font-bold text-slate-900 text-xs">Sales & CRM</h4>
-                      </div>
-                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${hasCRM ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'}`}>
-                        {hasCRM ? 'ACTIVE' : 'LOCKED'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed mb-3">
-                      Manage client leads, deal stages, sales pipeline, product catalog, quotes, and contract renewals.
-                    </p>
-                    {hasCRM && (
-                      <div className="text-[11px] font-bold text-amber-600 flex items-center gap-1 group-hover:underline">
-                        <span>Open CRM Pipeline</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* HRM Card */}
-                  <div
-                    onClick={() => hasHRM && selectTab('hrm-dashboard')}
-                    className={`card-premium interactive-box-hover rounded-2xl p-5 border transition-all ${
-                      hasHRM
-                        ? 'bg-white border-slate-200 hover:border-indigo-500 cursor-pointer shadow-xs'
-                        : 'bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${hasHRM ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-200 text-slate-400'}`}>
-                          <Building2 className="w-4 h-4" />
-                        </div>
-                        <h4 className="font-bold text-slate-900 text-xs">Human Resources (HRM)</h4>
-                      </div>
-                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${hasHRM ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'}`}>
-                        {hasHRM ? 'ACTIVE' : 'LOCKED'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed mb-3">
-                      Staff lifecycle, talent recruitment, payroll disbursement, performance OKRs, and employee helpdesk.
-                    </p>
-                    {hasHRM && (
-                      <div className="text-[11px] font-bold text-indigo-600 flex items-center gap-1 group-hover:underline">
-                        <span>Open HR Management</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </div>
-                    )}
-                  </div>
-                </div>
-                  );
-                })()}
-
                 {/* Quick Staff Table */}
                 <div className="panel-premium bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
                   <div className="flex items-center justify-between">
@@ -1225,6 +1076,31 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                       <p className="subtitle-interactive-hover text-xs text-slate-500 mt-0.5">Recently assigned active personnel</p>
                     </div>
                     <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (employees.length === 0) return;
+                          exportRecordsToExcel(
+                            employees.map((emp) => ({
+                              EmployeeId: emp.employeeId,
+                              FullName: emp.fullName,
+                              Mobile: emp.phone || '',
+                              Department: emp.departmentName || '',
+                              Designation: emp.designation || '',
+                              JoiningDate: emp.joiningDate ? new Date(emp.joiningDate).toLocaleDateString() : '',
+                              Status: emp.status,
+                            })),
+                            `Company_Staff_Roster.xlsx`,
+                            'Staff Roster'
+                          );
+                        }}
+                        className="interactive-btn-hover flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                        title="Export Staff Roster to Excel"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export Excel</span>
+                      </button>
+
                       <button
                         onClick={() => fetchData(true)}
                         disabled={loading}
@@ -1306,41 +1182,41 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
               <div className="space-y-4">
                 <div className="panel-premium flex flex-col sm:flex-row items-center justify-between gap-3 bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
                   <div className="relative w-full sm:w-80">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                     <input
                       type="text"
                       placeholder="Search by ID, name, mobile, designation..."
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-growth-teal"
+                      className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300/80 rounded-xl text-sm text-slate-900 placeholder-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-growth-teal"
                     />
                   </div>
 
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="flex items-center gap-2.5 w-full sm:w-auto">
                     {/* View Mode Toggle */}
                     <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
                       <button
                         type="button"
                         onClick={() => setEmpViewMode('grid')}
-                        className={`interactive-btn-hover flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        className={`interactive-btn-hover flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-bold transition-all cursor-pointer ${
                           empViewMode === 'grid'
                             ? 'bg-white text-growth-teal shadow-sm'
-                            : 'text-slate-500 hover:text-slate-800'
+                            : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        <LayoutGrid className="w-3.5 h-3.5" />
+                        <LayoutGrid className="w-4 h-4" />
                         <span>Grid</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setEmpViewMode('table')}
-                        className={`interactive-btn-hover flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        className={`interactive-btn-hover flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-bold transition-all cursor-pointer ${
                           empViewMode === 'table'
                             ? 'bg-white text-growth-teal shadow-sm'
-                            : 'text-slate-500 hover:text-slate-800'
+                            : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        <List className="w-3.5 h-3.5" />
+                        <List className="w-4 h-4" />
                         <span>Table</span>
                       </button>
                     </div>
@@ -1348,7 +1224,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                     <select
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-growth-teal"
+                      className="px-3.5 py-2.5 bg-slate-50 border border-slate-300/80 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-growth-teal"
                     >
                       <option value="">All Statuses</option>
                       <option value="ACTIVE">Active</option>
@@ -1357,20 +1233,45 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                     </select>
 
                     <button
+                      type="button"
+                      onClick={() => {
+                        if (employees.length === 0) return;
+                        exportRecordsToExcel(
+                          employees.map((emp) => ({
+                            EmployeeId: emp.employeeId,
+                            FullName: emp.fullName,
+                            Mobile: emp.phone || '',
+                            Department: emp.departmentName || '',
+                            Designation: emp.designation || '',
+                            JoiningDate: emp.joiningDate ? new Date(emp.joiningDate).toLocaleDateString() : '',
+                            Status: emp.status,
+                          })),
+                          `My_Employees_Directory.xlsx`,
+                          'Employees'
+                        );
+                      }}
+                      className="interactive-btn-hover flex items-center gap-1.5 px-4 py-2.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-sm font-bold rounded-xl transition-all shadow-sm shrink-0 cursor-pointer"
+                      title="Export Employees to Excel"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Export Excel</span>
+                    </button>
+
+                    <button
                       onClick={() => fetchData(true)}
                       disabled={loading}
-                      className="interactive-btn-hover flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all shadow-sm shrink-0 cursor-pointer"
+                      className="interactive-btn-hover flex items-center gap-1.5 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-300/80 text-sm font-bold rounded-xl transition-all shadow-sm shrink-0 cursor-pointer"
                       title="Refresh Employees List"
                     >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
+                      <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-600'}`} />
                       <span>Refresh</span>
                     </button>
 
                     <button
                       onClick={() => selectTab('onboarding')}
-                      className="interactive-btn-hover flex items-center gap-1.5 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all shrink-0 cursor-pointer"
+                      className="interactive-btn-hover flex items-center gap-1.5 px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded-xl shadow-xs transition-all shrink-0 cursor-pointer"
                     >
-                      <UserPlus className="w-3.5 h-3.5" />
+                      <UserPlus className="w-4 h-4" />
                       <span>Onboard Staff</span>
                     </button>
                   </div>
@@ -1393,43 +1294,43 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                                   {emp.fullName?.charAt(0) || 'E'}
                                 </div>
                                 <div className="min-w-0">
-                                  <span className="font-mono text-[10px] font-extrabold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                                  <span className="font-mono text-xs font-extrabold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
                                     {emp.employeeId}
                                   </span>
-                                  <h4 className="title-interactive-hover text-sm font-black text-slate-900 mt-1 truncate">
+                                  <h4 className="title-interactive-hover text-base font-black text-slate-900 mt-1 truncate">
                                     {emp.fullName}
                                   </h4>
                                 </div>
                               </div>
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider shrink-0 ${
                                   isBlocked
-                                    ? 'bg-rose-50 text-rose-600 border border-rose-200'
-                                    : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                 }`}
                               >
                                 {emp.status}
                               </span>
                             </div>
 
-                            <div className="space-y-1.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
+                            <div className="space-y-2 text-sm text-slate-700 pt-2.5 border-t border-slate-100">
                               <div className="flex items-center justify-between">
-                                <span className="text-slate-400 font-medium">Designation:</span>
-                                <span className="font-bold text-slate-800 truncate ml-2">{emp.designation || '—'}</span>
+                                <span className="text-slate-500 font-medium">Designation:</span>
+                                <span className="font-bold text-slate-900 truncate ml-2">{emp.designation || '—'}</span>
                               </div>
                               <div className="flex items-center justify-between">
-                                <span className="text-slate-400 font-medium">Department:</span>
-                                <span className="font-semibold text-slate-700 truncate ml-2">{emp.departmentName || 'General'}</span>
+                                <span className="text-slate-500 font-medium">Department:</span>
+                                <span className="font-semibold text-slate-800 truncate ml-2">{emp.departmentName || 'General'}</span>
                               </div>
                               <div className="flex items-center justify-between">
-                                <span className="text-slate-400 font-medium">Mobile:</span>
+                                <span className="text-slate-500 font-medium">Mobile:</span>
                                 <a href={`tel:${emp.phone}`} className="font-mono text-teal-700 hover:underline font-bold">
                                   {emp.phone || '—'}
                                 </a>
                               </div>
                               <div className="flex items-center justify-between">
-                                <span className="text-slate-400 font-medium">Joined:</span>
-                                <span className="font-medium text-slate-500">
+                                <span className="text-slate-500 font-medium">Joined:</span>
+                                <span className="font-medium text-slate-700">
                                   {emp.joiningDate ? new Date(emp.joiningDate).toLocaleDateString() : '—'}
                                 </span>
                               </div>
@@ -1496,25 +1397,25 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                 {empViewMode === 'table' && (
                   <div className="panel-premium bg-white border border-slate-200 rounded-3xl shadow-card overflow-hidden">
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-black tracking-wider border-b border-slate-200">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-slate-100/80 text-slate-700 uppercase text-xs font-black tracking-wider border-b border-slate-200">
                           <tr>
-                            <th className="py-3.5 px-4">Employee ID</th>
-                            <th className="py-3.5 px-4">Full Name</th>
-                            <th className="py-3.5 px-4">Mobile</th>
-                            <th className="py-3.5 px-4">Department</th>
-                            <th className="py-3.5 px-4">Designation</th>
-                            <th className="py-3.5 px-4">Joining Date</th>
-                            <th className="py-3.5 px-4">Status</th>
-                            <th className="py-3.5 px-4 text-right">Actions</th>
+                            <th className="py-4 px-4">Employee ID</th>
+                            <th className="py-4 px-4">Full Name</th>
+                            <th className="py-4 px-4">Mobile</th>
+                            <th className="py-4 px-4">Department</th>
+                            <th className="py-4 px-4">Designation</th>
+                            <th className="py-4 px-4">Joining Date</th>
+                            <th className="py-4 px-4">Status</th>
+                            <th className="py-4 px-4 text-right">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-slate-700">
+                        <tbody className="divide-y divide-slate-100 text-slate-800">
                           {employees.map((emp) => {
                             const isBlocked = emp.status === 'BLOCKED' || emp.isBlocked;
                             return (
-                              <tr key={emp.id} className="interactive-row-hover hover:bg-teal-50/20 transition-all cursor-pointer">
-                                <td className="py-3.5 px-4">
+                              <tr key={emp.id} className="interactive-row-hover hover:bg-teal-50/30 transition-all cursor-pointer">
+                                <td className="py-4 px-4">
                                   <button
                                     onClick={() => setSelectedEmpId(emp.employeeId)}
                                     className="font-mono font-bold text-growth-teal hover:underline text-left cursor-pointer"
@@ -1522,42 +1423,42 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                                     {emp.employeeId}
                                   </button>
                                 </td>
-                                <td className="py-3.5 px-4">
+                                <td className="py-4 px-4">
                                   <span className="title-interactive-hover font-bold text-slate-900 inline-block">{emp.fullName}</span>
                                 </td>
-                                <td className="py-3.5 px-4 text-slate-600">{emp.phone}</td>
-                                <td className="py-3.5 px-4 text-slate-500">{emp.departmentName}</td>
-                                <td className="py-3.5 px-4 text-slate-600">{emp.designation}</td>
-                                <td className="py-3.5 px-4 text-slate-500">
+                                <td className="py-4 px-4 text-slate-700 font-medium">{emp.phone}</td>
+                                <td className="py-4 px-4 text-slate-700">{emp.departmentName}</td>
+                                <td className="py-4 px-4 text-slate-700">{emp.designation}</td>
+                                <td className="py-4 px-4 text-slate-600 font-medium">
                                   {new Date(emp.joiningDate).toLocaleDateString()}
                                 </td>
-                                <td className="py-3.5 px-4">
+                                <td className="py-4 px-4">
                                   <span
-                                    className={`px-2.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                                    className={`px-2.5 py-1 rounded-md text-xs font-black uppercase tracking-wider ${
                                       isBlocked
-                                        ? 'bg-rose-50 text-rose-600 border border-rose-200'
-                                        : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                     }`}
                                   >
                                     {emp.status}
                                   </span>
                                 </td>
-                                <td className="py-3.5 px-4 text-right">
-                                  <div className="flex items-center justify-end gap-1.5">
+                                <td className="py-4 px-4 text-right">
+                                  <div className="flex items-center justify-end gap-2">
                                     <button
                                       onClick={() => setSelectedEmpId(emp.employeeId)}
-                                      className="interactive-btn-hover p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg border border-slate-200 cursor-pointer"
+                                      className="interactive-btn-hover p-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg border border-slate-200 cursor-pointer"
                                       title="View Profile & History"
                                     >
-                                      <Eye className="w-3.5 h-3.5" />
+                                      <Eye className="w-4 h-4" />
                                     </button>
 
                                     <button
                                       onClick={() => setEditingEmployee(emp)}
-                                      className="interactive-btn-hover p-1.5 bg-teal-50 hover:bg-teal-100 text-teal-700 rounded-lg border border-teal-200 transition-all cursor-pointer"
+                                      className="interactive-btn-hover p-2 bg-teal-50 hover:bg-teal-100 text-teal-700 rounded-lg border border-teal-200 transition-all cursor-pointer"
                                       title="Edit Employee Details & Password"
                                     >
-                                      <Edit className="w-3.5 h-3.5" />
+                                      <Edit className="w-4 h-4" />
                                     </button>
 
                                     <button
@@ -1566,23 +1467,23 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                                         setQuickPassword(`Emp#${Math.floor(1000 + Math.random() * 9000)}`);
                                         setQuickResetResult(null);
                                       }}
-                                      className="interactive-btn-hover p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg transition-all cursor-pointer"
+                                      className="interactive-btn-hover p-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg transition-all cursor-pointer"
                                       title="Quick Reset Password"
                                     >
-                                      <KeyRound className="w-3.5 h-3.5" />
+                                      <KeyRound className="w-4 h-4" />
                                     </button>
 
                                     {isBlocked ? (
                                       <button
                                         onClick={() => setUnblockTarget(emp)}
-                                        className="interactive-btn-hover px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg transition-all shadow-sm cursor-pointer"
+                                        className="interactive-btn-hover px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-all shadow-sm cursor-pointer"
                                       >
                                         Unblock
                                       </button>
                                     ) : (
                                       <button
                                         onClick={() => setBlockTarget(emp)}
-                                        className="interactive-btn-hover px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg transition-all shadow-sm cursor-pointer"
+                                        className="interactive-btn-hover px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition-all shadow-sm cursor-pointer"
                                       >
                                         Block
                                       </button>
@@ -1594,7 +1495,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                           })}
                           {employees.length === 0 && (
                             <tr>
-                              <td colSpan={8} className="py-12 text-center text-slate-400">
+                              <td colSpan={8} className="py-12 text-center text-slate-500 text-sm">
                                 No employees found matching criteria.
                               </td>
                             </tr>
@@ -1609,9 +1510,9 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
 
             {activeTab === 'onboarding' && (
               <div className="space-y-4">
-                <div className="p-3.5 bg-teal-50 border border-teal-200 rounded-2xl text-xs text-teal-800 font-bold flex items-center justify-between shadow-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-teal-600 animate-pulse" />
+                <div className="p-4 bg-teal-50 border border-teal-200 rounded-2xl text-sm text-teal-900 font-bold flex items-center justify-between shadow-xs">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-teal-600 animate-pulse" />
                     <span>
                       Onboarding employee directly to: <strong>{user?.companyName || 'My Organization'}</strong> ({user?.clientId})
                     </span>
@@ -1619,7 +1520,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                   <button
                     type="button"
                     onClick={() => selectTab('employees')}
-                    className="text-xs text-teal-800 hover:text-teal-950 underline font-bold cursor-pointer"
+                    className="text-sm text-teal-800 hover:text-teal-950 underline font-bold cursor-pointer"
                   >
                     Back to Staff List
                   </button>
@@ -1644,15 +1545,42 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                     <h3 className="title-interactive-hover text-sm font-black text-slate-900">Employee Block / Unblock Audit Log</h3>
                     <p className="subtitle-interactive-hover text-xs text-slate-500 mt-0.5">Historical governance and security action records</p>
                   </div>
-                  <button
-                    onClick={() => fetchData(true)}
-                    disabled={loading}
-                    className="interactive-btn-hover flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all shadow-sm self-start sm:self-auto cursor-pointer"
-                    title="Refresh History Logs"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
-                    <span>Refresh History</span>
-                  </button>
+                  <div className="flex items-center gap-2.5 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (blockHistories.length === 0) return;
+                        exportRecordsToExcel(
+                          blockHistories.map((h) => ({
+                            DateTime: new Date(h.actionDate).toLocaleString(),
+                            EmployeeId: h.employee?.employeeId || h.employeeId,
+                            EmployeeName: h.employee?.fullName || '',
+                            Action: h.actionType,
+                            Reason: h.reason || '',
+                            Remarks: h.remarks || '',
+                            ActionBy: h.actionBy || '',
+                          })),
+                          `Block_Unblock_History.xlsx`,
+                          'Block History'
+                        );
+                      }}
+                      className="interactive-btn-hover flex items-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                      title="Export Block History to Excel"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export Excel</span>
+                    </button>
+
+                    <button
+                      onClick={() => fetchData(true)}
+                      disabled={loading}
+                      className="interactive-btn-hover flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                      title="Refresh History Logs"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
+                      <span>Refresh History</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto rounded-2xl border border-slate-200">
@@ -1725,13 +1653,85 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
             {activeTab === 'tasks' && <TaskManager />}
             {activeTab === 'requests' && <ClientRequestsView key="client-requests" />}
             {activeTab === 'shared-access' && <SharedAccessManager role="CLIENT" />}
-            {activeTab === 'documents' && (
-              <ClientDocumentsView
-                employees={employees}
-                onRefresh={() => fetchData(true)}
-              />
-            )}
             {activeTab === 'subscription' && <ClientSubscriptionView />}
+            {activeTab === 'profile' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                  {/* Organization Details */}
+                  <div className="card-premium interactive-box-hover bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col">
+                    <div className="flex items-center gap-3 pb-4 border-b border-slate-200 mb-4">
+                      <div className="p-2.5 rounded-xl bg-teal-50 text-growth-teal border border-teal-100">
+                        <Building2 className="w-5 h-5" />
+                      </div>
+                      <h3 className="title-interactive-hover text-lg font-black text-slate-900">Organization Profile</h3>
+                    </div>
+
+                    <div className="space-y-3.5 text-sm flex-1">
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Company Name</span>
+                        <span className="font-bold text-slate-900 text-right">{user?.companyName || '—'}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Client ID</span>
+                        <span className="font-mono font-bold text-growth-teal text-right">{user?.clientId || '—'}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Total Onboarded Staff</span>
+                        <span className="font-bold text-slate-800 text-right">{totalStaff} Employees</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Active Staff</span>
+                        <span className="font-bold text-emerald-700 text-right">{activeStaff} Active</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 pt-1.5">
+                        <span className="text-slate-500 font-medium">Assigned Modules</span>
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                          {assigned.map((mod: string) => (
+                            <span
+                              key={mod}
+                              className="px-2.5 py-0.5 rounded-md text-xs font-black uppercase bg-teal-50 text-teal-800 border border-teal-200"
+                            >
+                              {mod === 'EMS' ? 'CMS' : mod}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Contact & Account Details */}
+                  <div className="card-premium interactive-box-hover bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col">
+                    <div className="flex items-center gap-3 pb-4 border-b border-slate-200 mb-4">
+                      <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                      <h3 className="title-interactive-hover text-lg font-black text-slate-900">Account & Contact Info</h3>
+                    </div>
+
+                    <div className="space-y-3.5 text-sm flex-1">
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Contact Person</span>
+                        <span className="font-bold text-slate-900 text-right">{user?.fullName || '—'}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Registered Email</span>
+                        <span className="font-bold text-growth-teal text-right break-all">{user?.email || '—'}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Portal Role</span>
+                        <span className="font-bold text-slate-800 text-right">{user?.roleDisplayName || 'Corporate Client'}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 pt-1.5">
+                        <span className="text-slate-500 font-medium">Account Status</span>
+                        <span className="px-2.5 py-1 rounded-md text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          ACTIVE
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
 
             {/* HRM VIEWS */}

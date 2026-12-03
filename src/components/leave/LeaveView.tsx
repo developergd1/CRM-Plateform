@@ -23,8 +23,10 @@ import {
   ChevronRight,
   HelpCircle,
   X,
+  Download,
 } from 'lucide-react';
 import { isAdminOrHR, isManagerOrAbove } from '@/lib/rbac';
+import { exportRecordsToExcel } from '@/lib/excel-export';
 
 export interface LeaveViewProps {
   initialClientId?: string;
@@ -351,28 +353,45 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
 
       {/* Header Panel */}
       <div className="panel-premium bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="title-interactive-hover text-xl font-black text-slate-900 tracking-tight">
-            {isAdmin
-              ? 'Centralized Leave Governance & Approvals'
-              : isClient
-              ? 'Staff Leave Management & Approvals'
-              : 'My Leave Requests & Balance'}
-          </h1>
-          <p className="subtitle-interactive-hover text-xs text-slate-500 mt-1">
-            {isAdmin
-              ? 'Multi-client absence governance, attendance synchronization, and audit records.'
-              : isClient
-              ? 'Review workforce absence requests and authorize leave for your company.'
-              : 'Apply for time off, monitor approval progress, and view leave balance.'}
-          </p>
-        </div>
+        <h1 className="title-interactive-hover text-2xl font-black text-slate-900 tracking-tight">
+          {isAdmin
+            ? 'Centralized Leave Governance & Approvals'
+            : isClient
+            ? 'Staff Leave Management & Approvals'
+            : 'My Leave Requests & Balance'}
+        </h1>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (filteredRequests.length === 0) return;
+              exportRecordsToExcel(
+                filteredRequests.map((req) => ({
+                  EmployeeId: req.employee?.employeeId || '',
+                  EmployeeName: req.employee?.fullName || '',
+                  LeaveType: req.leaveType,
+                  StartDate: req.startDate,
+                  EndDate: req.endDate,
+                  TotalDays: req.totalDays,
+                  Reason: req.reason || '',
+                  Status: req.status,
+                })),
+                `Leave_Management_Report.xlsx`,
+                'Leave Requests'
+              );
+            }}
+            className="interactive-btn-hover px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm rounded-xl shadow-sm flex items-center gap-2 transition-all cursor-pointer"
+            title="Export Leave Records to Excel"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export Excel</span>
+          </button>
+
           <button
             onClick={() => fetchLeaves()}
             disabled={loading}
-            className="interactive-btn-hover px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 shadow-sm flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+            className="interactive-btn-hover px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm rounded-xl border border-slate-200 shadow-sm flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
             title="Refresh Leave Records"
           >
             <span>Refresh</span>
@@ -381,7 +400,7 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
           {isEmployee && (
             <button
               onClick={() => setShowApplyModal(true)}
-              className="interactive-btn-hover px-4 py-2.5 bg-growth-teal hover:bg-growth-tealDark text-white font-bold text-xs rounded-xl shadow-tealGlow flex items-center gap-2 cursor-pointer transition-all"
+              className="interactive-btn-hover px-5 py-2.5 bg-growth-teal hover:bg-growth-tealDark text-white font-bold text-sm rounded-xl shadow-tealGlow flex items-center gap-2 cursor-pointer transition-all"
             >
               <span>Apply for Leave</span>
             </button>
@@ -405,10 +424,10 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
               statusFilter === kpi.id ? `ring-2 ${kpi.ring} shadow-md` : ''
             }`}
           >
-            <span className="title-interactive-hover text-[10px] font-black uppercase tracking-wider text-slate-400">
+            <span className="title-interactive-hover text-xs font-black uppercase tracking-wider text-slate-600">
               {kpi.label}
             </span>
-            <p className="text-2xl font-black mt-1 font-mono">{kpi.count}</p>
+            <p className="text-2xl sm:text-3xl font-black mt-1.5 font-mono">{kpi.count}</p>
           </div>
         ))}
       </div>
@@ -417,13 +436,13 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
       <div className="panel-premium bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
         {/* Search */}
         <div className="relative w-full md:w-72">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search employee, ID, reason, type..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 focus:bg-white focus:ring-1 focus:ring-growth-teal outline-none transition"
+            className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300/80 rounded-xl text-sm font-semibold text-slate-900 placeholder-slate-500 focus:bg-white focus:ring-2 focus:ring-growth-teal outline-none transition"
           />
         </div>
 
@@ -434,7 +453,7 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
             <select
               value={selectedClientId}
               onChange={(e) => setSelectedClientId(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:ring-1 focus:ring-growth-teal outline-none"
+              className="px-3.5 py-2.5 bg-slate-50 border border-slate-300/80 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-growth-teal outline-none"
             >
               <option value="ALL">All Clients / Companies</option>
               {clientList.map((c) => (
@@ -450,7 +469,7 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
             <select
               value={selectedEmployeeFilter}
               onChange={(e) => setSelectedEmployeeFilter(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:ring-1 focus:ring-growth-teal outline-none"
+              className="px-3.5 py-2.5 bg-slate-50 border border-slate-300/80 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-growth-teal outline-none"
             >
               <option value="ALL">All Personnel (Roster)</option>
               {employeeRoster.map((emp) => (
@@ -462,14 +481,14 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
           )}
 
           {/* Status buttons */}
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
             {(['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const).map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => setStatusFilter(s)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  statusFilter === s ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  statusFilter === s ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {s === 'ALL' ? 'All' : s.charAt(0) + s.slice(1).toLowerCase()}
@@ -482,39 +501,39 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
       {/* Leave Requests Table */}
       <div className="panel-premium bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-black tracking-wider border-b border-slate-200">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-100/80 text-slate-700 uppercase text-xs font-black tracking-wider border-b border-slate-200">
               <tr>
-                <th className="py-3.5 px-4">Employee</th>
-                <th className="py-3.5 px-4">Leave Type</th>
-                <th className="py-3.5 px-4">Duration & Window</th>
-                <th className="py-3.5 px-4">Total Days</th>
-                <th className="py-3.5 px-4">Reason & Remarks</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th className="py-4 px-4">Employee</th>
+                <th className="py-4 px-4">Leave Type</th>
+                <th className="py-4 px-4">Duration & Window</th>
+                <th className="py-4 px-4">Total Days</th>
+                <th className="py-4 px-4">Reason & Remarks</th>
+                <th className="py-4 px-4">Status</th>
+                <th className="py-4 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-slate-100 text-slate-800">
               {filteredRequests.map((req) => {
                 const isPending = req.status === 'PENDING';
                 const isMyLeave = isEmployee || req.employee?.employeeId === user?.employeeId;
 
                 return (
-                  <tr key={req.id} className="interactive-row-hover hover:bg-teal-50/20 transition-all">
+                  <tr key={req.id} className="interactive-row-hover hover:bg-teal-50/30 transition-all">
                     {/* Employee Profile */}
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 font-black text-xs flex items-center justify-center shrink-0">
+                    <td className="py-4 px-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 font-black text-sm flex items-center justify-center shrink-0">
                           {req.employee?.fullName?.charAt(0) || 'E'}
                         </div>
                         <div>
                           <span className="title-interactive-hover font-bold text-slate-900 block">
                             {req.employee?.fullName || '—'}
                           </span>
-                          <span className="subtitle-interactive-hover font-mono text-[10px] text-growth-teal font-extrabold block">
+                          <span className="subtitle-interactive-hover font-mono text-xs text-growth-teal font-extrabold block mt-0.5">
                             {req.employee?.employeeId || '—'}
                             {req.employee?.client?.companyName && (
-                              <span className="text-slate-400 font-normal ml-1">
+                              <span className="text-slate-600 font-medium ml-1">
                                 • {req.employee.client.companyName}
                               </span>
                             )}
@@ -524,9 +543,9 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
                     </td>
 
                     {/* Leave Type */}
-                    <td className="py-3.5 px-4 font-bold text-slate-800">
+                    <td className="py-4 px-4 font-bold text-slate-800">
                       <div className="flex items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-[11px]">
+                        <span className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 text-xs">
                           {req.leaveType}
                         </span>
                         {req.attachmentUrl && (
@@ -537,16 +556,16 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
                             className="text-growth-teal hover:text-growth-tealDark p-1"
                             title="View Attachment"
                           >
-                            <Paperclip className="w-3.5 h-3.5" />
+                            <Paperclip className="w-4 h-4" />
                           </a>
                         )}
                       </div>
                     </td>
 
                     {/* Duration Window */}
-                    <td className="py-3.5 px-4 font-medium text-slate-600">
-                      <div className="flex items-center gap-1 text-[11px] font-mono">
-                        <Calendar className="w-3 h-3 text-slate-400" />
+                    <td className="py-4 px-4 font-medium text-slate-700">
+                      <div className="flex items-center gap-1.5 text-xs font-mono">
+                        <Calendar className="w-3.5 h-3.5 text-slate-500" />
                         <span>{req.startDate}</span>
                         <span className="text-slate-400">→</span>
                         <span>{req.endDate}</span>
@@ -554,42 +573,42 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
                     </td>
 
                     {/* Total Days */}
-                    <td className="py-3.5 px-4">
-                      <span className="px-2 py-1 rounded-xl bg-slate-100 font-mono font-bold text-slate-800 text-[11px]">
+                    <td className="py-4 px-4">
+                      <span className="px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 font-mono font-bold text-slate-900 text-xs">
                         {req.totalDays} {req.totalDays === 1 ? 'day' : 'days'}
                       </span>
                     </td>
 
                     {/* Reason & Remarks */}
-                    <td className="py-3.5 px-4 max-w-xs">
-                      <div className="text-slate-800 font-semibold truncate" title={req.reason}>
+                    <td className="py-4 px-4 max-w-xs">
+                      <div className="text-slate-900 font-semibold truncate" title={req.reason}>
                         {req.reason}
                       </div>
                       {req.remarks && (
-                        <div className="text-[10px] text-slate-400 truncate italic" title={`Remarks: ${req.remarks}`}>
+                        <div className="text-xs text-slate-600 truncate italic mt-0.5" title={`Remarks: ${req.remarks}`}>
                           Note: {req.remarks}
                         </div>
                       )}
                       {req.rejectionReason && req.status === 'REJECTED' && (
-                        <div className="text-[10px] text-rose-600 truncate font-semibold mt-0.5" title={`Rejection: ${req.rejectionReason}`}>
+                        <div className="text-xs text-rose-700 truncate font-semibold mt-0.5" title={`Rejection: ${req.rejectionReason}`}>
                           Reason: {req.rejectionReason}
                         </div>
                       )}
                     </td>
 
                     {/* Status Badge */}
-                    <td className="py-3.5 px-4">{getStatusBadge(req.status)}</td>
+                    <td className="py-4 px-4">{getStatusBadge(req.status)}</td>
 
                     {/* Actions */}
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-4 px-4 text-right">
+                      <div className="flex items-center justify-end gap-2">
                         {/* View Details & Audit Timeline */}
                         <button
                           onClick={() => setDetailsTarget(req)}
-                          className="interactive-btn-hover p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition cursor-pointer"
+                          className="interactive-btn-hover p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition cursor-pointer"
                           title="View Details & Audit Timeline"
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          <Eye className="w-4 h-4" />
                         </button>
 
                         {/* Employee Cancel Action (Only on own Pending leaves) */}
@@ -599,10 +618,10 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
                               setCancelTarget(req);
                               setCancelRemarks('');
                             }}
-                            className="interactive-btn-hover px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px] rounded-lg border border-rose-200 transition cursor-pointer flex items-center gap-1"
+                            className="interactive-btn-hover px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-lg border border-rose-200 transition cursor-pointer flex items-center gap-1"
                             title="Cancel Leave Request"
                           >
-                            <Ban className="w-3 h-3" />
+                            <Ban className="w-3.5 h-3.5" />
                             <span>Cancel</span>
                           </button>
                         )}
@@ -612,17 +631,17 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
                           <>
                             <button
                               onClick={() => openReviewModal(req, 'APPROVED')}
-                              className="interactive-btn-hover p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg border border-emerald-200 transition cursor-pointer"
+                              className="interactive-btn-hover p-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg border border-emerald-200 transition cursor-pointer"
                               title="Approve Leave & Sync Attendance"
                             >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <CheckCircle2 className="w-4 h-4" />
                             </button>
                             <button
                               onClick={() => openReviewModal(req, 'REJECTED')}
-                              className="interactive-btn-hover p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg border border-rose-200 transition cursor-pointer"
+                              className="interactive-btn-hover p-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg border border-rose-200 transition cursor-pointer"
                               title="Reject Leave (Requires Mandatory Reason)"
                             >
-                              <XCircle className="w-3.5 h-3.5" />
+                              <XCircle className="w-4 h-4" />
                             </button>
                           </>
                         )}

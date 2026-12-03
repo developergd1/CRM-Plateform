@@ -21,6 +21,9 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  Trash2,
+  RotateCcw,
+  FileText,
 } from 'lucide-react';
 import { TimePicker12, formatTo12Hour } from '@/components/common/TimePicker12';
 import { EmployeeCredentialsModal, EmployeeCredentialData } from './EmployeeCredentialsModal';
@@ -55,6 +58,9 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [draftSaved, setDraftSaved] = useState(false);
+  const [draftBanner, setDraftBanner] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<any[]>([]);
+  const [loadingDrafts, setLoadingDrafts] = useState(false);
   const [showPassword, setShowPassword] = useState(true);
   const [createdCredentials, setCreatedCredentials] = useState<EmployeeCredentialData | null>(null);
   const [customGender, setCustomGender] = useState('');
@@ -138,6 +144,25 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
     loadPrerequisites();
   }, []);
 
+  const fetchDrafts = async () => {
+    setLoadingDrafts(true);
+    try {
+      const res = await fetch('/api/employees/drafts');
+      if (res.ok) {
+        const data = await res.json();
+        setDrafts(data.drafts || []);
+      }
+    } catch (e) {
+      // ignore
+    } finally {
+      setLoadingDrafts(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDrafts();
+  }, []);
+
   const handleChange = (field: string, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
@@ -163,6 +188,7 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const handleSaveDraft = async () => {
     setLoading(true);
     setErrorMsg(null);
+    setDraftBanner(null);
     try {
       const fullName = `${formData.firstName} ${formData.lastName}`.trim();
       const res = await fetch('/api/employees', {
@@ -182,17 +208,81 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
       const json = await res.json();
       if (res.ok) {
         setDraftSaved(true);
-        if (json.draftId) {
-          setFormData((prev) => ({ ...prev, draftId: json.draftId }));
+        const savedId = json.draftId || formData.draftId;
+        if (savedId) {
+          setFormData((prev) => ({ ...prev, draftId: savedId }));
         }
+        setDraftBanner(`Draft saved (${fullName || savedId || 'Untitled'}). You can resume it anytime from the Saved Drafts section below.`);
+        await fetchDrafts();
         setTimeout(() => setDraftSaved(false), 3000);
       } else {
         setErrorMsg(json.error || 'Failed to save draft');
       }
     } catch (e: any) {
-      setErrorMsg(e.message);
+      setErrorMsg(e.message || 'Failed to save draft');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleLoadDraft = (draft: any) => {
+    const d = draft?.data || {};
+    setFormData((prev) => ({
+      ...prev,
+      firstName: d.firstName ?? '',
+      lastName: d.lastName ?? '',
+      personalEmail: d.personalEmail ?? '',
+      phone: d.phone ?? '',
+      gender: d.gender ?? 'Male',
+      dob: d.dob ?? '',
+      address: d.address ?? '',
+      emergencyContact: d.emergencyContact ?? '',
+      emergencyName: d.emergencyName ?? '',
+      departmentName: d.departmentName ?? 'Engineering',
+      designation: d.designation ?? '',
+      employmentType: d.employmentType ?? 'Full-Time',
+      jobLocation: d.jobLocation ?? 'Headquarters',
+      joiningDate: d.joiningDate ?? prev.joiningDate,
+      reportingManagerId: d.reportingManagerId ?? '',
+      clientId: d.clientId ?? initialClientId ?? '',
+      clientDesignation: d.clientDesignation ?? '',
+      assignmentStartDate: d.assignmentStartDate ?? prev.assignmentStartDate,
+      shiftId: d.shiftId ?? '',
+      shiftStartTime: d.shiftStartTime ?? '10:00',
+      shiftEndTime: d.shiftEndTime ?? '19:00',
+      gracePeriodMinutes: d.gracePeriodMinutes ?? 15,
+      breakPolicy: d.breakPolicy ?? 'Standard 60 minutes',
+      panNumber: d.panNumber ?? '',
+      aadharNumber: d.aadharNumber ?? '',
+      hasOfferLetter: d.hasOfferLetter ?? true,
+      hasNDA: d.hasNDA ?? true,
+      createLogin: d.createLogin ?? true,
+      loginEmail: d.loginEmail ?? '',
+      role: d.role ?? 'EMPLOYEE',
+      customPassword: d.customPassword ?? '',
+      draftId: draft.id,
+    }));
+    setCurrentStep(Math.min(Math.max(Number(draft.step) || 1, 1), 8));
+    setErrorMsg(null);
+    setDraftBanner(`Loaded draft "${(d.fullName || `${d.firstName || ''} ${d.lastName || ''}`.trim() || draft.id)}" at Step ${draft.step || 1}.`);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleDeleteDraft = async (draftId: string) => {
+    try {
+      const res = await fetch(`/api/employees/drafts?id=${encodeURIComponent(draftId)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setDrafts((prev) => prev.filter((d) => d.id !== draftId));
+        if (formData.draftId === draftId) {
+          setFormData((prev) => ({ ...prev, draftId: '' }));
+        }
+      }
+    } catch (e) {
+      // ignore
     }
   };
 
@@ -284,34 +374,37 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden select-none">
+    <div className="space-y-6 select-none">
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       {/* Wizard Header Bar */}
       <div className="p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
         <div>
-          <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2.5">
             <span>Onboard Employee Workflow</span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-100 text-teal-800 font-bold">
+            <span className="text-xs font-mono px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-800 font-bold">
               Step {currentStep} of 8
             </span>
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-sm text-slate-600 mt-0.5">
             Multi-step enterprise provisioning, KYC compliance & credential issuance
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <button
+            type="button"
             onClick={handleSaveDraft}
             disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-800 text-sm font-bold transition-colors cursor-pointer disabled:opacity-50"
           >
-            <Save className="w-3.5 h-3.5" />
+            <Save className="w-4 h-4" />
             <span>{draftSaved ? 'Draft Saved ✓' : 'Save Draft'}</span>
           </button>
 
           <button
+            type="button"
             onClick={onCancel}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 text-xs font-bold transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-bold transition-colors cursor-pointer"
           >
             Exit Wizard
           </button>
@@ -319,32 +412,49 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
       </div>
 
       {/* Step Indicator Pills */}
-      <div className="px-5 py-3 border-b border-slate-100 bg-white flex items-center gap-2 overflow-x-auto scrollbar-thin">
+      <div className="px-5 py-3.5 border-b border-slate-200 bg-white flex items-center gap-2.5 overflow-x-auto scrollbar-thin">
         {STEPS.map((s) => (
           <button
             key={s.id}
             onClick={() => s.id < currentStep && setCurrentStep(s.id)}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold transition-all shrink-0 cursor-pointer ${
               currentStep === s.id
                 ? 'bg-teal-600 text-white shadow-xs'
                 : currentStep > s.id
-                ? 'bg-teal-50 text-teal-800'
-                : 'bg-slate-100 text-slate-400 opacity-60'
+                ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                : 'bg-slate-100 text-slate-600 border border-slate-200/80'
             }`}
           >
-            <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
-              currentStep === s.id ? 'bg-white text-teal-700 font-black' : currentStep > s.id ? 'bg-teal-600 text-white' : 'bg-slate-300 text-slate-600'
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${
+              currentStep === s.id ? 'bg-white text-teal-700 font-black' : currentStep > s.id ? 'bg-teal-600 text-white' : 'bg-slate-300 text-slate-700 font-bold'
             }`}>
-              {currentStep > s.id ? <Check className="w-2.5 h-2.5" /> : s.id}
+              {currentStep > s.id ? <Check className="w-3 h-3" /> : s.id}
             </span>
             <span>{s.name}</span>
           </button>
         ))}
       </div>
 
+      {/* Draft Saved / Loaded Banner */}
+      {draftBanner && (
+        <div className="mx-6 mt-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>{draftBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDraftBanner(null)}
+            className="text-xs font-bold text-emerald-700 hover:text-emerald-950 underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Error Alert */}
       {errorMsg && (
-        <div className="mx-6 mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+        <div className="mx-6 mt-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -355,52 +465,48 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
         {/* STEP 1: BASIC INFORMATION */}
         {currentStep === 1 && (
           <div className="space-y-4 max-w-2xl">
-            <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
+            <h3 className="text-base font-bold text-slate-900 border-b border-slate-200 pb-2.5">
               Step 1: Personal & Contact Information
             </h3>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">First Name *</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">First Name *</label>
                 <input
                   type="text"
                   value={formData.firstName}
                   onChange={(e) => handleChange('firstName', e.target.value)}
-                  placeholder="e.g. Rahul"
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Last Name</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">Last Name</label>
                 <input
                   type="text"
                   value={formData.lastName}
                   onChange={(e) => handleChange('lastName', e.target.value)}
-                  placeholder="e.g. Verma"
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Number *</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">Mobile Number *</label>
                 <input
                   type="text"
                   value={formData.phone}
                   onChange={(e) => handleChange('phone', e.target.value)}
-                  placeholder="+91 98000 00000"
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Personal Email</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">Personal Email</label>
                 <input
                   type="email"
                   value={formData.personalEmail}
                   onChange={(e) => handleChange('personalEmail', e.target.value)}
-                  placeholder="rahul.verma@example.com"
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Gender</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">Gender</label>
                 <select
                   value={formData.gender}
                   onChange={(e) => {
@@ -409,7 +515,7 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       setCustomGender('');
                     }
                   }}
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white"
                 >
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
@@ -417,37 +523,35 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </select>
                 {formData.gender === 'Other' && (
                   <div className="mt-2 animate-in fade-in slide-in-from-top-1 duration-200">
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
                       Specify Gender / Identity *
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Non-binary, Self-described..."
                       value={customGender}
                       onChange={(e) => setCustomGender(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white font-medium"
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white font-medium"
                     />
                   </div>
                 )}
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Date of Birth</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">Date of Birth</label>
                 <input
                   type="date"
                   value={formData.dob}
                   onChange={(e) => handleChange('dob', e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
               <div className="col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1">Residential Address</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">Residential Address</label>
                 <textarea
                   rows={2}
                   value={formData.address}
                   onChange={(e) => handleChange('address', e.target.value)}
-                  placeholder="Street, City, State, PIN"
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
             </div>
@@ -489,22 +593,20 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Marketing, Quality Assurance, Legal..."
                       value={customDepartment}
                       onChange={(e) => setCustomDepartment(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white font-medium"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white font-medium"
                     />
                   </div>
                 )}
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Designation *</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">Designation *</label>
                 <input
                   type="text"
                   value={formData.designation}
                   onChange={(e) => handleChange('designation', e.target.value)}
-                  placeholder="e.g. Senior Software Engineer"
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
               <div>
@@ -534,10 +636,9 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Probationary, Freelance, Retainer..."
                       value={customEmploymentType}
                       onChange={(e) => setCustomEmploymentType(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white font-medium"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white font-medium"
                     />
                   </div>
                 )}
@@ -578,10 +679,9 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Gurugram Tech Hub, Mumbai Office..."
                       value={customJobLocation}
                       onChange={(e) => setCustomJobLocation(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white font-medium"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white font-medium"
                     />
                   </div>
                 )}
@@ -731,21 +831,19 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   type="text"
                   value={formData.panNumber}
                   onChange={(e) => handleChange('panNumber', e.target.value.toUpperCase())}
-                  placeholder="ABCDE1234F"
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
-                <span className="text-[10px] text-slate-400 mt-0.5 block">Will be masked automatically.</span>
+                <span className="text-xs text-slate-500 mt-1 block">Will be masked automatically.</span>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Aadhaar Number (12 Digits)</label>
+                <label className="block text-sm font-bold text-slate-800 mb-1.5">Aadhaar Number (12 Digits)</label>
                 <input
                   type="text"
                   value={formData.aadharNumber}
                   onChange={(e) => handleChange('aadharNumber', e.target.value)}
-                  placeholder="1234 5678 9012"
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
-                <span className="text-[10px] text-slate-400 mt-0.5 block">Only last 4 digits stored unmasked.</span>
+                <span className="text-xs text-slate-500 mt-1 block">Only last 4 digits stored unmasked.</span>
               </div>
             </div>
 
@@ -803,8 +901,7 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       type="email"
                       value={formData.loginEmail}
                       onChange={(e) => handleChange('loginEmail', e.target.value)}
-                      placeholder={formData.personalEmail || 'auto-generated if empty'}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white"
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white"
                     />
                   </div>
                   <div>
@@ -831,8 +928,7 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         type={showPassword ? 'text' : 'password'}
                         value={formData.customPassword}
                         onChange={(e) => handleChange('customPassword', e.target.value)}
-                        placeholder="Click Auto-Generate or enter custom"
-                        className="w-full pl-3 pr-8 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white"
+                        className="w-full pl-3.5 pr-9 py-2.5 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-hidden bg-white"
                       />
                       <button
                         type="button"
@@ -921,24 +1017,120 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
       {/* Wizard Footer Controls */}
       <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
         <button
+          type="button"
           onClick={() => setCurrentStep((prev) => Math.max(prev - 1, 1))}
           disabled={currentStep === 1 || loading}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm font-bold transition-colors disabled:opacity-40 cursor-pointer"
         >
-          <ChevronLeft className="w-3.5 h-3.5" />
+          <ChevronLeft className="w-4 h-4" />
           <span>Previous Step</span>
         </button>
 
         {currentStep < 8 ? (
           <button
+            type="button"
             onClick={handleNextStep}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold shadow-xs transition-colors cursor-pointer"
           >
             <span>Proceed to Step {currentStep + 1}</span>
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-4 h-4" />
           </button>
         ) : null}
       </div>
+    </div>
+
+    {/* Saved Onboarding Drafts Section */}
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center">
+            <FileText className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-base font-black text-slate-900">Saved Onboarding Drafts</h3>
+            <p className="text-xs text-slate-600">Resume or manage incomplete employee onboarding records</p>
+          </div>
+        </div>
+        <span className="px-2.5 py-1 rounded-full bg-slate-200/80 text-slate-800 text-xs font-bold">
+          {drafts.length} {drafts.length === 1 ? 'Draft' : 'Drafts'}
+        </span>
+      </div>
+
+      <div className="p-5">
+        {loadingDrafts ? (
+          <p className="text-sm text-slate-500 py-4 text-center">Loading saved drafts...</p>
+        ) : drafts.length === 0 ? (
+          <p className="text-sm text-slate-500 py-4 text-center">
+            No saved drafts yet. Click <strong>Save Draft</strong> above at any step to save your progress.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {drafts.map((draft) => {
+              const d = draft.data || {};
+              const draftName =
+                d.fullName ||
+                `${d.firstName || ''} ${d.lastName || ''}`.trim() ||
+                'Untitled Employee Draft';
+              const isCurrent = formData.draftId === draft.id;
+
+              return (
+                <div
+                  key={draft.id}
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border transition-all ${
+                    isCurrent
+                      ? 'bg-teal-50/50 border-teal-300'
+                      : 'bg-slate-50/70 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                        {draft.id}
+                      </span>
+                      <span className="text-sm font-black text-slate-900">{draftName}</span>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                        Step {draft.step || 1} of 8
+                      </span>
+                      {isCurrent && (
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Loaded in Form
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-600 flex flex-wrap items-center gap-3">
+                      {d.phone && <span>Mobile: <strong className="text-slate-800 font-mono">{d.phone}</strong></span>}
+                      {d.designation && <span>Role: <strong className="text-slate-800">{d.designation}</strong></span>}
+                      {draft.updatedAt && (
+                        <span>Saved: {new Date(draft.updatedAt).toLocaleString()}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleLoadDraft(draft)}
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Resume Draft</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDraft(draft.id)}
+                      className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors cursor-pointer"
+                      title="Delete Draft"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
     </div>
   );
 };

@@ -4,8 +4,8 @@ export interface SendNotificationParams {
   recipientId: string; // Employee/Client/User ObjectId or String ID or 'ADMIN'
   title: string;
   message: string;
-  category: 'OPERATIONS' | 'WORKFORCE' | 'SECURITY' | 'ATTENDANCE' | 'SYSTEM' | 'CRM';
-  entityType?: 'TASK' | 'CLIENT' | 'EMPLOYEE' | 'LEAVE' | 'REGULARIZATION' | 'AUTH' | 'LEAD' | 'DEAL' | 'FOLLOW_UP' | 'OPPORTUNITY';
+  category: 'OPERATIONS' | 'WORKFORCE' | 'SECURITY' | 'ATTENDANCE' | 'SYSTEM';
+  entityType?: 'TASK' | 'CLIENT' | 'EMPLOYEE' | 'LEAVE' | 'REGULARIZATION' | 'ATTENDANCE' | 'AUTH';
   entityId?: string | null;
   actionUrl?: string | null;
 }
@@ -31,38 +31,19 @@ export async function sendNotification(params: SendNotificationParams) {
           where: {
             OR: [
               { employeeId: targetObjectId },
-              ...(isValidObjectId(targetObjectId) ? [{ userId: targetObjectId }] : []),
             ],
           },
           select: { id: true },
         });
-        targetObjectId = emp?.id || '';
-      }
-    }
-
-    if (!targetObjectId || !isValidObjectId(targetObjectId)) {
-      return null;
-    }
-
-    // Ensure recipient exists in Employee collection to satisfy MongoDB foreign key relation
-    const empExists = await prisma.employee.findUnique({
-      where: { id: targetObjectId },
-      select: { id: true },
-    });
-
-    if (!empExists) {
-      const client = await prisma.client.findFirst({
-        where: { id: targetObjectId },
-        include: { employees: { select: { id: true }, take: 1 } },
-      });
-      if (client?.employees?.[0]?.id) {
-        targetObjectId = client.employees[0].id;
-      } else {
-        const adminEmp = await prisma.employee.findFirst({
-          where: { employeeId: 'GI-EMP-000001' },
-          select: { id: true },
-        });
-        targetObjectId = adminEmp?.id || '';
+        if (emp?.id) {
+          targetObjectId = emp.id;
+        } else {
+          const client = await prisma.client.findFirst({
+            where: { clientId: targetObjectId },
+            select: { id: true },
+          });
+          targetObjectId = client?.id || '';
+        }
       }
     }
 
@@ -283,7 +264,7 @@ export async function notifyTaskComment(params: {
 export async function notifyAssignment(params: {
   employeeId: string; // Employee doc ObjectId
   assignerName: string;
-  itemType: 'Task' | 'Client' | 'Lead' | 'Deal' | 'Opportunity' | 'FollowUp' | 'Follow-up';
+  itemType: 'Task' | 'Client';
   itemTitle: string;
   itemId: string;
 }) {
@@ -302,7 +283,7 @@ export async function notifyReassignment(params: {
   toEmployeeId: string;
   fromEmployeeId?: string;
   assignerName: string;
-  itemType: 'Task' | 'Client' | 'Lead' | 'Deal' | 'Opportunity' | 'FollowUp' | 'Follow-up';
+  itemType: 'Task' | 'Client';
   itemTitle: string;
   itemId: string;
   reason?: string | null;
@@ -321,7 +302,7 @@ export async function notifyReassignment(params: {
 export async function notifyStatusChange(params: {
   employeeId: string;
   changerName: string;
-  itemType: 'Task' | 'Client' | 'Lead' | 'Deal' | 'Opportunity' | 'FollowUp' | 'Follow-up';
+  itemType: 'Task' | 'Client';
   itemTitle: string;
   itemId: string;
   oldStatus: string;
@@ -435,4 +416,71 @@ export async function notifyPasswordResetResolved(params: {
     actionUrl: `/login`,
   });
 }
+
+/**
+ * Notify client when an onboarded employee marks daily attendance (check-in / resume / check-out)
+ */
+export async function notifyEmployeeAttendance(params: {
+  clientId?: string | null;
+  employeeName: string;
+  employeeCode: string;
+  action: 'CHECK_IN' | 'RESUME' | 'CHECK_OUT';
+  timeLabel: string;
+  isLate?: boolean;
+  lateMinutes?: number;
+  workSummary?: string;
+  attendanceId?: string;
+}) {
+  if (!params.clientId) return;
+
+  let title = 'Employee Attendance Update';
+  let message = `${params.employeeName} (${params.employeeCode}) updated attendance at ${params.timeLabel}.`;
+
+  if (params.action === 'CHECK_IN') {
+    title = params.isLate ? 'Employee Late Check-In' : 'Employee Checked In';
+    message = `${params.employeeName} (${params.employeeCode}) marked daily attendance at ${params.timeLabel}${
+      params.isLate && params.lateMinutes ? ` (${params.lateMinutes}m late)` : ''
+    }.`;
+  } else if (params.action === 'RESUME') {
+    title = 'Employee Resumed Shift';
+    message = `${params.employeeName} (${params.employeeCode}) resumed their work session at ${params.timeLabel}.`;
+  } else if (params.action === 'CHECK_OUT') {
+    title = 'Employee Checked Out';
+    message = `${params.employeeName} (${params.employeeCode}) checked out at ${params.timeLabel}${
+      params.workSummary ? ` (${params.workSummary})` : ''
+    }.`;
+  }
+
+  await sendNotification({
+    recipientId: params.clientId,
+    title,
+    message,
+    category: 'ATTENDANCE',
+    entityType: 'ATTENDANCE',
+    entityId: params.attendanceId || null,
+    actionUrl: '/client?tab=attendance',
+  });
+}
+
+/**
+ * Notify client when an onboarded employee logs into the portal
+ */
+export async function notifyEmployeeLogin(params: {
+  clientId?: string | null;
+  employeeName: string;
+  employeeCode: string;
+  timeLabel: string;
+}) {
+  if (!params.clientId) return;
+
+  await sendNotification({
+    recipientId: params.clientId,
+    title: 'Employee Portal Login',
+    message: `${params.employeeName} (${params.employeeCode}) logged into the workspace at ${params.timeLabel}.`,
+    category: 'SYSTEM',
+    entityType: 'EMPLOYEE',
+    actionUrl: '/client?tab=employees',
+  });
+}
+
 

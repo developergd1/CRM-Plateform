@@ -41,20 +41,13 @@ export const EmployeeHelpdeskView: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [reqRes, tktRes] = await Promise.all([
-        fetch('/api/hrm/requests'),
-        fetch('/api/hrm/helpdesk'),
-      ]);
+      const reqRes = await fetch('/api/hrm/requests');
       if (reqRes.ok) {
         const reqJson = await reqRes.json();
         setRequests(reqJson.requests || []);
       }
-      if (tktRes.ok) {
-        const tktJson = await tktRes.json();
-        setTickets(tktJson.tickets || []);
-      }
     } catch (e) {
-      console.error('Error fetching helpdesk records:', e);
+      console.error('Error fetching HR requests:', e);
     } finally {
       setLoading(false);
     }
@@ -134,43 +127,24 @@ export const EmployeeHelpdeskView: React.FC = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-teal-50 border border-teal-200 rounded-full text-xs font-bold text-growth-teal mb-2">
-            <LifeBuoy className="w-3.5 h-3.5" />
-            <span>EMPLOYEE SUPPORT & GRIEVANCE</span>
-          </div>
-          <h2 className="text-xl font-black text-slate-900">HR Requests & Helpdesk Tickets</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Submit official HR requests, address inquiries, and track tickets with HR and Management.
-          </p>
-        </div>
+        <h2 className="text-2xl font-black text-slate-900">Formal HR Requests</h2>
 
         <div className="flex items-center gap-3">
           <button
             onClick={fetchData}
             disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all shadow-sm cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
             <span>Refresh</span>
           </button>
-          {activeTab === 'requests' ? (
-            <button
-              onClick={() => setShowReqModal(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New HR Request</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => setShowTicketModal(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Raise Ticket</span>
-            </button>
-          )}
+          <button
+            onClick={() => setShowReqModal(true)}
+            className="flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-sm font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New HR Request</span>
+          </button>
         </div>
       </div>
 
@@ -189,119 +163,51 @@ export const EmployeeHelpdeskView: React.FC = () => {
         </div>
       )}
 
-      {/* Sub-Tabs: Formal Requests vs Helpdesk Tickets */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('requests')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-            activeTab === 'requests'
-              ? 'bg-teal-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-          }`}
-        >
-          Formal HR Requests ({requests.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('tickets')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-            activeTab === 'tickets'
-              ? 'bg-teal-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-          }`}
-        >
-          Support Tickets ({tickets.length})
-        </button>
-      </div>
-
-      {/* List Container */}
+      {/* Formal HR Requests List Container (Technical Support Tickets hidden from Employee view) */}
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
         {loading ? (
           <div className="py-16 text-center text-slate-400 flex flex-col items-center gap-2">
             <RefreshCw className="w-6 h-6 animate-spin text-growth-teal" />
             <span className="text-xs font-bold">Loading records...</span>
           </div>
-        ) : activeTab === 'requests' ? (
-          requests.length === 0 ? (
-            <div className="py-16 text-center text-slate-400 space-y-2">
-              <FileText className="w-10 h-10 text-slate-300 mx-auto" />
-              <h4 className="font-bold text-slate-700 text-sm">No Formal HR Requests</h4>
-              <p className="text-xs text-slate-500">
-                You haven&apos;t submitted any formal HR requests yet. Click &quot;New HR Request&quot; to apply for documents, verifications, or updates.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {requests.map((req) => (
-                <div
-                  key={req.id}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-teal-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold text-growth-teal bg-teal-50 px-2 py-0.5 rounded border border-teal-100">
-                        {req.reqNumber || req.id}
-                      </span>
-                      <h4 className="text-xs font-bold text-slate-900">{req.subject}</h4>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">{req.description}</p>
-                    <span className="text-[10px] text-slate-400 block">
-                      Type: <strong className="text-slate-600">{req.type?.replace(/_/g, ' ')}</strong> • Date: {req.createdAt ? new Date(req.createdAt).toLocaleDateString() : '—'}
-                    </span>
-                  </div>
-
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider self-start sm:self-center shrink-0 ${
-                      req.status === 'APPROVED' || req.status === 'COMPLETED'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : req.status === 'REJECTED'
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-amber-50 text-amber-700 border border-amber-200'
-                    }`}
-                  >
-                    {req.status || 'PENDING'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )
-        ) : tickets.length === 0 ? (
+        ) : requests.length === 0 ? (
           <div className="py-16 text-center text-slate-400 space-y-2">
-            <MessageSquare className="w-10 h-10 text-slate-300 mx-auto" />
-            <h4 className="font-bold text-slate-700 text-sm">No Helpdesk Tickets</h4>
+            <FileText className="w-10 h-10 text-slate-300 mx-auto" />
+            <h4 className="font-bold text-slate-700 text-sm">No Formal HR Requests</h4>
             <p className="text-xs text-slate-500">
-              No active tickets found. Click &quot;Raise Ticket&quot; to report an issue or ask a question.
+              You haven&apos;t submitted any formal HR requests yet. Click &quot;New HR Request&quot; to apply for documents, verifications, or updates.
             </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {tickets.map((tkt) => (
+            {requests.map((req, idx) => (
               <div
-                key={tkt.id}
+                key={req.id}
                 className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-teal-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-100">
-                      {tkt.ticketId || tkt.id}
+                    <span className="font-mono text-xs font-bold text-growth-teal bg-teal-50 px-2.5 py-0.5 rounded border border-teal-100">
+                      {req.reqNumber || req.requestNumber || `HR-REQ-${idx + 1}`}
                     </span>
-                    <h4 className="text-xs font-bold text-slate-900">{tkt.subject}</h4>
+                    <h4 className="text-sm font-bold text-slate-900">{req.subject}</h4>
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-relaxed">{tkt.description}</p>
-                  <span className="text-[10px] text-slate-400 block">
-                    Category: <strong className="text-slate-600">{tkt.category}</strong> • Priority: <strong className="text-slate-600">{tkt.priority}</strong>
+                  <p className="text-xs text-slate-600 leading-relaxed">{req.description}</p>
+                  <span className="text-xs text-slate-500 block">
+                    Type: <strong className="text-slate-700">{(req.type?.name || req.type || 'HR Request').replace(/_/g, ' ')}</strong> • Date: {req.createdAt ? new Date(req.createdAt).toLocaleDateString() : '—'}
                   </span>
                 </div>
 
                 <span
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider self-start sm:self-center shrink-0 ${
-                    tkt.status === 'RESOLVED' || tkt.status === 'CLOSED'
+                  className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider self-start sm:self-center shrink-0 ${
+                    req.status === 'APPROVED' || req.status === 'COMPLETED'
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : req.status === 'REJECTED'
+                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
                       : 'bg-amber-50 text-amber-700 border border-amber-200'
                   }`}
                 >
-                  {tkt.status || 'OPEN'}
+                  {req.status || 'PENDING'}
                 </span>
               </div>
             ))}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { prisma, isValidObjectId } from '@/lib/prisma';
+import { prisma, isValidObjectId, withDbRetry } from '@/lib/prisma';
 import { createToken, AUTH_COOKIE_NAME, ensureDefaultAdmin } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 
@@ -17,24 +17,26 @@ export async function POST(req: NextRequest) {
     const lookupUpper = lookup.toUpperCase();
 
     // 1. Look up by direct user email
-    let user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: lookupLower },
-          { email: lookup },
-        ],
-      },
-      include: {
-        role: true,
-        employeeProfile: {
-          include: {
-            department: true,
-            team: true,
-            client: true,
+    let user = await withDbRetry(() =>
+      prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: lookupLower },
+            { email: lookup },
+          ],
+        },
+        include: {
+          role: true,
+          employeeProfile: {
+            include: {
+              department: true,
+              team: true,
+              client: true,
+            },
           },
         },
-      },
-    });
+      })
+    );
 
     // If no user exists and admin login is attempted, auto-seed clean default admin & roles
     if (!user && (lookupLower === 'admin@growthindia.co' || lookupLower === 'admin@growthindia.in' || lookupUpper === 'GI-EMP-000001')) {
@@ -134,17 +136,19 @@ export async function POST(req: NextRequest) {
 
     // Check if account, employee, or client organization is blocked/suspended/inactive
     let isClientInactive = false;
+    let clientRecord: any = null;
     if (user.role.name === 'CLIENT') {
-      const clientRecord = await prisma.client.findFirst({
-        where: {
-          OR: [
-            { userId: user.id },
-            ...(user.parentClientId ? [{ clientId: user.parentClientId }] : []),
-            ...(isValidObjectId(user.parentClientId) ? [{ id: user.parentClientId }] : []),
-          ],
-        },
-        select: { status: true, companyName: true },
-      });
+      clientRecord = await withDbRetry(() =>
+        prisma.client.findFirst({
+          where: {
+            OR: [
+              { userId: user.id },
+              ...(user.parentClientId ? [{ clientId: user.parentClientId }] : []),
+              ...(isValidObjectId(user.parentClientId) ? [{ id: user.parentClientId }] : []),
+            ],
+          },
+        })
+      );
       if (clientRecord && clientRecord.status === 'INACTIVE') {
         isClientInactive = true;
       }
@@ -254,41 +258,56 @@ export async function POST(req: NextRequest) {
     });
 
     // Create or resume WorkSession ONLY for regular employees (never for ADMIN / CLIENT / Administration)
-    if (
+    const sessionTask =
       user.role.name === 'EMPLOYEE' &&
       user.employeeProfile &&
       user.employeeProfile.employeeId !== 'GI-EMP-000001'
-    ) {
-      const { getOrCreateActiveSession } = await import('@/lib/session-manager');
-      await getOrCreateActiveSession(user.id, user.employeeProfile.id, ip, userAgent);
-    }
+        ? import('@/lib/session-manager').then(({ getOrCreateActiveSession }) =>
+            getOrCreateActiveSession(user.id, user.employeeProfile!.id, ip, userAgent)
+          )
+        : Promise.resolve(null);
 
-    // Update user last login
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        lastLoginAt: new Date(),
-        failedAttempts: 0,
-        lockoutUntil: null,
-      },
-    });
-
-    // Audit login success
-    await logAuditEvent({
-      actorUserId: user.id,
-      actorEmployeeId: user.employeeProfile?.employeeId || 'ADMIN',
-      action: 'USER_LOGIN_SUCCESS',
-      entityType: 'AUTH',
-      reason: 'User authenticated successfully',
-      ipAddress: ip,
-      userAgent,
-      status: 'SUCCESS',
-    });
-
-    // Query client profile if user is a client
-    const clientRecord = user.role.name === 'CLIENT'
-      ? await prisma.client.findFirst({ where: { userId: user.id } })
-      : null;
+    // Run session creation, lastLoginAt update, and audit log concurrently with retry resilience
+    // Non-critical writes (lastLoginAt / audit) should not fail login if Atlas experiences a transient blip
+    await Promise.allSettled([
+      sessionTask,
+      withDbRetry(() =>
+        prisma.user.update({
+          where: { id: user.id },
+          data: {
+            lastLoginAt: new Date(),
+            failedAttempts: 0,
+            lockoutUntil: null,
+          },
+        })
+      ).catch((err) => {
+        console.warn('Non-fatal warning: Failed to update lastLoginAt during login:', err?.message || err);
+      }),
+      withDbRetry(() =>
+        logAuditEvent({
+          actorUserId: user.id,
+          actorEmployeeId: user.employeeProfile?.employeeId || 'ADMIN',
+          action: 'USER_LOGIN_SUCCESS',
+          entityType: 'AUTH',
+          reason: 'User authenticated successfully',
+          ipAddress: ip,
+          userAgent,
+          status: 'SUCCESS',
+        })
+      ),
+      ...(user.role.name === 'EMPLOYEE' && user.employeeProfile?.clientId
+        ? [
+            import('@/lib/notifications').then(({ notifyEmployeeLogin }) =>
+              notifyEmployeeLogin({
+                clientId: user.employeeProfile!.clientId,
+                employeeName: user.employeeProfile!.fullName || user.email,
+                employeeCode: user.employeeProfile!.employeeId || 'EMP',
+                timeLabel: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+              })
+            ),
+          ]
+        : []),
+    ]);
 
     // Parse delegated permissions if present
     let delegatedPerms: string[] = [];
@@ -319,7 +338,7 @@ export async function POST(req: NextRequest) {
         fullName: clientRecord.contactPerson || clientRecord.companyName,
         designation: 'Client Administrator',
         department: clientRecord.industry || 'Corporate Client',
-        assignedModules: (clientRecord as any).assignedModules || ['EMS'],
+        assignedModules: (clientRecord as any).assignedModules || ['CMS'],
       };
     } else if (user.employeeProfile) {
       returnUser = {

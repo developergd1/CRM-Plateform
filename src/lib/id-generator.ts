@@ -1,93 +1,8 @@
 import { prisma } from './prisma';
 
 /**
- * Sequential ID Generators for enterprise CRM models.
+ * Sequential ID Generators for enterprise models.
  */
-
-export async function generateLeadNumber(): Promise<string> {
-  const count = await prisma.lead.count();
-  const latest = await prisma.lead.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { leadNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.leadNumber) {
-    const parsed = parseInt(latest.leadNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `LEAD-${String(nextNum).padStart(6, '0')}`;
-}
-
-export async function generateContactNumber(): Promise<string> {
-  const count = await prisma.contact.count();
-  const latest = await prisma.contact.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { contactNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.contactNumber) {
-    const parsed = parseInt(latest.contactNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `CON-${String(nextNum).padStart(6, '0')}`;
-}
-
-export async function generateOpportunityNumber(): Promise<string> {
-  const count = await prisma.opportunity.count();
-  const latest = await prisma.opportunity.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { opportunityNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.opportunityNumber) {
-    const parsed = parseInt(latest.opportunityNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `OPP-${String(nextNum).padStart(6, '0')}`;
-}
-
-export async function generateDealNumber(): Promise<string> {
-  const count = await prisma.deal.count();
-  const latest = await prisma.deal.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { dealNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.dealNumber) {
-    const parsed = parseInt(latest.dealNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `DEAL-${String(nextNum).padStart(6, '0')}`;
-}
-
-export async function generateActivityNumber(): Promise<string> {
-  const count = await prisma.activity.count();
-  const latest = await prisma.activity.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { activityNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.activityNumber) {
-    const parsed = parseInt(latest.activityNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `ACT-${String(nextNum).padStart(6, '0')}`;
-}
 
 export async function generateCrmTaskNumber(): Promise<string> {
   const count = await prisma.task.count();
@@ -107,23 +22,6 @@ export async function generateCrmTaskNumber(): Promise<string> {
 }
 
 export const generateTaskNumber = generateCrmTaskNumber;
-
-export async function generateFollowUpNumber(): Promise<string> {
-  const count = await prisma.followUp.count();
-  const latest = await prisma.followUp.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { followUpNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.followUpNumber) {
-    const parsed = parseInt(latest.followUpNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `FLW-${String(nextNum).padStart(6, '0')}`;
-}
 
 /**
  * Extracts 4-character lowercase company code from company name.
@@ -198,107 +96,6 @@ export async function generateEmployeeId(companyName?: string | null): Promise<s
   return `emp-${compCode}-${nextNumber.toString().padStart(5, '0')}`;
 }
 
-export async function generateAccountNumber(): Promise<string> {
-  const count = await prisma.account.count();
-  const latest = await prisma.account.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { accountCode: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.accountCode) {
-    const parsed = parseInt(latest.accountCode.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `ACC-${String(nextNum).padStart(5, '0')}`;
-}
-
-export async function generateProductCode(): Promise<string> {
-  const count = await prisma.product.count();
-  const latest = await prisma.product.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { productCode: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.productCode) {
-    const parsed = parseInt(latest.productCode.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `PRD-${String(nextNum).padStart(5, '0')}`;
-}
-
-export async function generateQuoteNumber(): Promise<string> {
-  const count = await prisma.quote.count();
-  const latest = await prisma.quote.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { quoteNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.quoteNumber) {
-    const parsed = parseInt(latest.quoteNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `QUO-${String(nextNum).padStart(6, '0')}`;
-}
-
-export async function generateContractNumber(): Promise<string> {
-  const count = await prisma.contract.count();
-  const latest = await prisma.contract.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { contractNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.contractNumber) {
-    const parsed = parseInt(latest.contractNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `CONTRACT-${String(nextNum).padStart(6, '0')}`;
-}
-
-export async function generateRenewalNumber(): Promise<string> {
-  const count = await prisma.renewal.count();
-  const latest = await prisma.renewal.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { renewalNumber: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.renewalNumber) {
-    const parsed = parseInt(latest.renewalNumber.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `REN-${String(nextNum).padStart(5, '0')}`;
-}
-
-export async function generateHandoffReference(): Promise<string> {
-  const count = await prisma.clientHandoff.count();
-  const latest = await prisma.clientHandoff.findFirst({
-    orderBy: { createdAt: 'desc' },
-    select: { handoffReference: true },
-  });
-
-  let nextNum = count + 1;
-  if (latest?.handoffReference) {
-    const parsed = parseInt(latest.handoffReference.replace(/\D/g, ''), 10);
-    if (!isNaN(parsed) && parsed >= nextNum) {
-      nextNum = parsed + 1;
-    }
-  }
-  return `HND-${String(nextNum).padStart(5, '0')}`;
-}
 
 /**
  * Sequential ID Generators for HRM & Payroll models.

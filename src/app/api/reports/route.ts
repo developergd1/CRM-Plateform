@@ -18,13 +18,13 @@ export async function GET(req: NextRequest) {
         where: { status: 'ACTIVE' },
         include: {
           client: { select: { companyName: true, clientId: true } },
-          assignedCrmTasks: true,
+          assignedTasks: true,
           attendanceRecords: true,
         },
       });
 
       const report = employees.map((e) => {
-        const completedTasks = e.assignedCrmTasks.filter((t) => t.status === 'COMPLETED').length;
+        const completedTasks = e.assignedTasks.filter((t) => t.status === 'COMPLETED').length;
         const presentDays = e.attendanceRecords.filter((a) => a.status === 'PRESENT' || a.status === 'LATE').length;
 
         return {
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
           designation: e.designation || 'N/A',
           department: e.departmentName || 'N/A',
           client: e.client?.companyName || 'Internal',
-          totalTasksAssigned: e.assignedCrmTasks.length,
+          totalTasksAssigned: e.assignedTasks.length,
           tasksCompleted: completedTasks,
           attendancePresentDays: presentDays,
         };

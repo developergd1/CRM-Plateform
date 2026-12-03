@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
-import { prisma, getClientLookup, getEmployeeLookup, getDealLookup, resolveClientObjectId, resolveEmployeeObjectId } from '@/lib/prisma';
-import { generateClientId, generateActivityNumber } from '@/lib/id-generator';
+import { prisma, getClientLookup, getEmployeeLookup, resolveClientObjectId, resolveEmployeeObjectId } from '@/lib/prisma';
+import { generateClientId } from '@/lib/id-generator';
 import { logAuditEvent } from '@/lib/audit';
 
 export interface CreateClientInput {
@@ -59,7 +59,7 @@ export async function findExistingClient(query: ClientDeduplicationQuery) {
 }
 
 /**
- * 2. Create Client (Unified Service for Manual Admin + CRM Deal Conversion)
+ * 2. Create Client (Unified Service for Manual Admin Onboarding)
  */
 export async function createClient(
   data: CreateClientInput,
@@ -188,205 +188,6 @@ export async function createClient(
   };
 }
 
-/**
- * 3. Convert Deal to Client (Transactional Bridge)
- */
-export async function convertDealToClient(
-  dealIdentifier: string,
-  options: {
-    existingClientId?: string;
-    confirmCreateNew?: boolean;
-    customCompany?: string;
-    customContact?: string;
-    customEmail?: string;
-    customMobile?: string;
-  },
-  actorUser?: { id?: string; employeeId?: string | null; fullName?: string }
-) {
-  const deal = await prisma.deal.findFirst({
-    where: getDealLookup(dealIdentifier),
-    include: { client: true, lead: true, primaryContact: true, opportunity: true },
-  });
-
-  if (!deal) {
-    throw new Error('Deal not found');
-  }
-
-  // Idempotency check
-  if (deal.isConvertedToClient && deal.convertedToClientId) {
-    const existingConverted = await prisma.client.findUnique({
-      where: { id: deal.convertedToClientId },
-      include: { user: true },
-    });
-    if (existingConverted) {
-      return {
-        success: true,
-        alreadyConverted: true,
-        client: existingConverted,
-        message: `Deal ${deal.dealNumber} is already converted to client ${existingConverted.companyName} (${existingConverted.clientId}).`,
-      };
-    }
-  }
-
-  // Link to existing client if requested
-  if (options.existingClientId) {
-    const client = await prisma.client.findFirst({
-      where: getClientLookup(options.existingClientId),
-    });
-    if (!client) throw new Error('Specified existing client not found');
-
-    const now = new Date();
-    await prisma.$transaction([
-      prisma.deal.update({
-        where: { id: deal.id },
-        data: {
-          clientId: client.id,
-          isConvertedToClient: true,
-          convertedToClientId: client.id,
-          stage: 'WON',
-          status: 'WON',
-          closedAt: deal.closedAt || now,
-        },
-      }),
-      ...(deal.leadId
-        ? [
-            prisma.lead.update({
-              where: { id: deal.leadId },
-              data: { clientId: client.id, status: 'CONVERTED', convertedAt: now },
-            }),
-          ]
-        : []),
-      ...(deal.primaryContactId
-        ? [prisma.contact.update({ where: { id: deal.primaryContactId }, data: { clientId: client.id } })]
-        : []),
-      ...(deal.opportunityId
-        ? [prisma.opportunity.update({ where: { id: deal.opportunityId }, data: { clientId: client.id, stage: 'CLOSED_WON' } })]
-        : []),
-    ]);
-
-    if (actorUser?.id) {
-      await logAuditEvent({
-        actorUserId: actorUser.id,
-        actorEmployeeId: actorUser.employeeId || 'ADMIN',
-        action: 'CLIENT_CONVERSION_COMPLETED',
-        entityType: 'DEAL',
-        entityId: deal.dealNumber,
-        reason: `Linked to existing client ${client.clientId}`,
-        status: 'SUCCESS',
-      });
-    }
-
-    return {
-      success: true,
-      isNewClient: false,
-      client,
-      message: `Deal ${deal.dealNumber} successfully linked to client ${client.companyName} (${client.clientId}).`,
-    };
-  }
-
-  // Deduplication check
-  const targetCompany = options.customCompany || deal.lead?.companyName || deal.title.replace(/^Deal:\s*/i, '') || 'Corporate Client';
-  const targetEmail = options.customEmail || deal.primaryContact?.email || deal.lead?.email || '';
-  const targetMobile = options.customMobile || deal.primaryContact?.phone || deal.lead?.phone || '';
-
-  if (!options.confirmCreateNew) {
-    const match = await findExistingClient({
-      companyName: targetCompany,
-      email: targetEmail,
-      mobile: targetMobile,
-    });
-    if (match) {
-      return {
-        success: false,
-        duplicateFound: true,
-        candidate: match,
-        message: `An existing client matching "${match.companyName}" (${match.clientId}) was found.`,
-      };
-    }
-  }
-
-  // Create new Client
-  const { client: newClient, credentials } = await createClient(
-    {
-      companyName: targetCompany,
-      contactPerson: options.customContact || deal.primaryContact?.fullName || deal.lead?.contactPerson || 'Authorized Representative',
-      mobile: targetMobile,
-      email: targetEmail,
-      address: deal.lead?.location || deal.lead?.city || null,
-      city: deal.lead?.city || null,
-      industry: deal.lead?.industry || 'Services',
-      salesOwnerId: deal.assignedToId || null,
-      accountOwnerId: deal.assignedToId || null,
-      estimatedValue: deal.amount || 0,
-      status: 'ACTIVE',
-    },
-    actorUser
-  );
-
-  const now = new Date();
-  const activityNumber = await generateActivityNumber();
-
-  await prisma.$transaction([
-    prisma.deal.update({
-      where: { id: deal.id },
-      data: {
-        clientId: newClient.id,
-        isConvertedToClient: true,
-        convertedToClientId: newClient.id,
-        stage: 'WON',
-        status: 'WON',
-        closedAt: deal.closedAt || now,
-      },
-    }),
-    ...(deal.leadId
-      ? [
-          prisma.lead.update({
-            where: { id: deal.leadId },
-            data: { clientId: newClient.id, status: 'CONVERTED', convertedAt: now },
-          }),
-        ]
-      : []),
-    ...(deal.primaryContactId
-      ? [prisma.contact.update({ where: { id: deal.primaryContactId }, data: { clientId: newClient.id } })]
-      : []),
-    ...(deal.opportunityId
-      ? [prisma.opportunity.update({ where: { id: deal.opportunityId }, data: { clientId: newClient.id, stage: 'CLOSED_WON' } })]
-      : []),
-    prisma.activity.create({
-      data: {
-        activityNumber,
-        type: 'OTHER',
-        status: 'COMPLETED',
-        subject: `Deal Won & Converted: Client ${newClient.clientId} Provisioned`,
-        description: `Client ${newClient.companyName} created from Deal ${deal.dealNumber}. Ready for workforce operations.`,
-        completedAt: now,
-        dealId: deal.id,
-        clientId: newClient.id,
-        performedById: deal.assignedToId || null,
-      },
-    }),
-  ]);
-
-  if (actorUser?.id) {
-    await logAuditEvent({
-      actorUserId: actorUser.id,
-      actorEmployeeId: actorUser.employeeId || 'ADMIN',
-      action: 'CLIENT_CONVERSION_COMPLETED',
-      entityType: 'CLIENT',
-      entityId: newClient.clientId,
-      newData: { dealNumber: deal.dealNumber, clientId: newClient.clientId },
-      status: 'SUCCESS',
-    });
-  }
-
-  return {
-    success: true,
-    isNewClient: true,
-    client: newClient,
-    credentials,
-    message: `Client ${newClient.companyName} (${newClient.clientId}) successfully created and connected to Workforce Management!`,
-  };
-}
 
 /**
  * 4. Assign Employee to Client (Workforce Relationship)
@@ -454,12 +255,6 @@ export async function getClient360Overview(clientIdentifier: string) {
       _count: {
         select: {
           employees: true,
-          contacts: true,
-          leads: true,
-          opportunities: true,
-          deals: true,
-          crmActivities: true,
-          crmTasks: true,
           departments: true,
           documents: true,
         },
@@ -468,31 +263,6 @@ export async function getClient360Overview(clientIdentifier: string) {
   });
 
   if (!client) throw new Error('Client organization not found');
-
-  // Query CRM Pipeline totals
-  const deals = await prisma.deal.findMany({
-    where: { clientId: client.id },
-    select: { amount: true, weightedValue: true, stage: true, status: true },
-  });
-
-  let totalPipelineValue = 0;
-  let weightedPipelineValue = 0;
-  let wonRevenue = 0;
-  let openDealsCount = 0;
-  let wonDealsCount = 0;
-
-  deals.forEach((d) => {
-    const amt = d.amount || 0;
-    const weighted = d.weightedValue || 0;
-    if (d.stage === 'WON' || d.status === 'WON') {
-      wonRevenue += amt;
-      wonDealsCount += 1;
-    } else if (d.stage !== 'LOST') {
-      totalPipelineValue += amt;
-      weightedPipelineValue += weighted;
-      openDealsCount += 1;
-    }
-  });
 
   // Query Live Workforce counts for today
   const todayStr = new Date().toISOString().split('T')[0];
@@ -540,88 +310,7 @@ export async function getClient360Overview(clientIdentifier: string) {
       onBreak,
       presentToday,
       absentToday,
-      openDealsCount,
-      totalPipelineValue,
-      weightedPipelineValue,
-      wonDealsCount,
-      wonRevenue,
     },
-  };
-}
-
-/**
- * 6. Get Client CRM Data (Contacts, Leads, Opps, Deals, Activities, Tasks)
- */
-export async function getClientCRMData(clientIdentifier: string) {
-  const client = await prisma.client.findFirst({
-    where: getClientLookup(clientIdentifier),
-    select: { id: true, clientId: true, companyName: true },
-  });
-  if (!client) throw new Error('Client organization not found');
-
-  const [contacts, leads, opportunities, deals, activities, tasks, followUps, notes] = await Promise.all([
-    prisma.contact.findMany({
-      where: { clientId: client.id, isArchived: false },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    }),
-    prisma.lead.findMany({
-      where: { clientId: client.id, isArchived: false },
-      orderBy: { createdAt: 'desc' },
-      include: { assignedTo: { select: { fullName: true } } },
-      take: 50,
-    }),
-    prisma.opportunity.findMany({
-      where: { clientId: client.id },
-      orderBy: { createdAt: 'desc' },
-      include: { assignedTo: { select: { fullName: true } } },
-      take: 50,
-    }),
-    prisma.deal.findMany({
-      where: { clientId: client.id },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        assignedTo: { select: { fullName: true } },
-        stageHistory: { orderBy: { changedAt: 'desc' }, take: 3 },
-      },
-      take: 50,
-    }),
-    prisma.activity.findMany({
-      where: { clientId: client.id },
-      orderBy: { createdAt: 'desc' },
-      include: { performedBy: { select: { fullName: true } } },
-      take: 50,
-    }),
-    prisma.task.findMany({
-      where: { clientId: client.id },
-      orderBy: { createdAt: 'desc' },
-      include: { assignedTo: { select: { fullName: true } } },
-      take: 50,
-    }),
-    prisma.followUp.findMany({
-      where: { clientId: client.id },
-      orderBy: { scheduledAt: 'desc' },
-      include: { assignedTo: { select: { fullName: true } } },
-      take: 50,
-    }),
-    prisma.note.findMany({
-      where: { clientId: client.id },
-      orderBy: { createdAt: 'desc' },
-      include: { author: { select: { fullName: true } } },
-      take: 50,
-    }),
-  ]);
-
-  return {
-    client,
-    contacts,
-    leads,
-    opportunities,
-    deals,
-    activities,
-    tasks,
-    followUps,
-    notes,
   };
 }
 

@@ -67,7 +67,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
           orderBy: { createdAt: 'desc' },
           take: 20,
         },
-        assignedCrmTasks: {
+        assignedTasks: {
           orderBy: { createdAt: 'desc' },
           take: 15,
         },
@@ -300,7 +300,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       timesheets: timesheetData,
       leaveBalances,
       leaveRequests: employee.leaveRequests,
-      tasks: employee.assignedCrmTasks,
+      tasks: employee.assignedTasks,
       documents: employee.documents,
       kyc: {
         panMasked: sanitizedPAN,

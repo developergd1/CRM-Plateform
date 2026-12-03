@@ -42,29 +42,6 @@ export function getClientLookup(identifier?: string | null) {
   return { clientId: identifier };
 }
 
-/**
- * Safe lookup filter for Deal that prevents MongoDB ObjectId casting crashes
- * when searching by custom string dealNumber (e.g. DEAL-00001).
- */
-export function getDealLookup(identifier?: string | null) {
-  if (!identifier) return { dealNumber: '__none__' };
-  if (isValidObjectId(identifier)) {
-    return { OR: [{ id: identifier }, { dealNumber: identifier }] };
-  }
-  return { dealNumber: identifier };
-}
-
-/**
- * Safe lookup filter for Opportunity that prevents MongoDB ObjectId casting crashes
- * when searching by custom string opportunityNumber (e.g. OPP-00001).
- */
-export function getOpportunityLookup(identifier?: string | null) {
-  if (!identifier) return { opportunityNumber: '__none__' };
-  if (isValidObjectId(identifier)) {
-    return { OR: [{ id: identifier }, { opportunityNumber: identifier }] };
-  }
-  return { opportunityNumber: identifier };
-}
 
 /**
  * Safe lookup filter for EmployeeDocument that prevents MongoDB ObjectId casting crashes
@@ -78,32 +55,9 @@ export function getDocumentLookup(identifier?: string | null) {
   return { documentId: identifier };
 }
 
-/**
- * Safe lookup filter for Lead that prevents MongoDB ObjectId casting crashes
- * when searching by custom string leadNumber.
- */
-export function getLeadLookup(identifier?: string | null) {
-  if (!identifier) return { leadNumber: '__none__' };
-  if (isValidObjectId(identifier)) {
-    return { OR: [{ id: identifier }, { leadNumber: identifier }] };
-  }
-  return { leadNumber: identifier };
-}
 
 /**
- * Safe lookup filter for Contact that prevents MongoDB ObjectId casting crashes
- * when searching by custom string contactNumber.
- */
-export function getContactLookup(identifier?: string | null) {
-  if (!identifier) return { contactNumber: '__none__' };
-  if (isValidObjectId(identifier)) {
-    return { OR: [{ id: identifier }, { contactNumber: identifier }] };
-  }
-  return { contactNumber: identifier };
-}
-
-/**
- * Safe lookup filter for CRM Task that prevents MongoDB ObjectId casting crashes
+ * Safe lookup filter for Task that prevents MongoDB ObjectId casting crashes
  * when searching by custom string taskId.
  */
 export function getTaskLookup(identifier?: string | null) {
@@ -114,17 +68,6 @@ export function getTaskLookup(identifier?: string | null) {
   return { taskId: identifier };
 }
 
-/**
- * Safe lookup filter for FollowUp that prevents MongoDB ObjectId casting crashes
- * when searching by custom string followUpNumber.
- */
-export function getFollowUpLookup(identifier?: string | null) {
-  if (!identifier) return { followUpNumber: '__none__' };
-  if (isValidObjectId(identifier)) {
-    return { OR: [{ id: identifier }, { followUpNumber: identifier }] };
-  }
-  return { followUpNumber: identifier };
-}
 
 /**
  * Resolves any client identifier (ObjectId or custom string CLI-XXXXX) to the actual MongoDB ObjectId.
@@ -154,6 +97,38 @@ export async function resolveEmployeeObjectId(identifier?: string | null): Promi
     select: { id: true },
   });
   return emp?.id || null;
+}
+
+const TRANSIENT_DB_ERROR_PATTERNS = [
+  'TransientTransactionError',
+  'RetryableWriteError',
+  'Connection pool',
+  'I/O error: timed out',
+  'Server selection timeout',
+  'No such file or directory',
+  'ECONNRESET',
+  'ETIMEDOUT',
+];
+
+/**
+ * Retries a Prisma operation when MongoDB Atlas throws a transient connection pool or I/O timeout error.
+ */
+export async function withDbRetry<T>(operation: () => Promise<T>, maxRetries = 2): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await operation();
+    } catch (error: any) {
+      lastError = error;
+      const msg = String(error?.message || error || '');
+      const isTransient = TRANSIENT_DB_ERROR_PATTERNS.some((pattern) => msg.includes(pattern));
+      if (!isTransient || attempt === maxRetries) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+    }
+  }
+  throw lastError;
 }
 
 

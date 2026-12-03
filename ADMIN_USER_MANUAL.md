@@ -29,9 +29,8 @@
    - 6.9 [Payslip Generation, Distribution & Ledger](#69-payslip-generation-distribution--ledger)
    - 6.10 [Performance Management (PMS) & OKR Tracking](#610-performance-management-pms--okr-tracking)
    - 6.11 [HR Helpdesk & Employee Requests](#611-hr-helpdesk--employee-requests)
-7. [CRM — Commercial Sales & Deal Pipeline](#7-crm--commercial-sales--deal-pipeline)
-8. [Master End-to-End Operational Workflows (SOPs)](#8-master-end-to-end-operational-workflows-sops)
-9. [Troubleshooting Guide & Frequently Asked Questions (FAQs)](#9-troubleshooting-guide--frequently-asked-questions-faqs)
+7. [Master End-to-End Operational Workflows (SOPs)](#7-master-end-to-end-operational-workflows-sops)
+8. [Troubleshooting Guide & Frequently Asked Questions (FAQs)](#8-troubleshooting-guide--frequently-asked-questions-faqs)
 
 ---
 
@@ -39,10 +38,9 @@
 
 The **Growth India Enterprise SaaS Platform** is a modern, high-performance, multi-tenant cloud application engineered to handle the complex operational requirements of Indian corporate enterprises and global businesses.
 
-The platform integrates three core operating engines into a unified ecosystem:
+The platform integrates two core operating engines into a unified ecosystem:
 1. **CMS (Client Management System):** Manages external corporate client organizations, their subscription tiers, feature access modules, and employee quota limits.
 2. **HRM (Human Resource Management):** Governs applicant recruitment (ATS), employee 360° profiles, biometric attendance telemetry, leave ledgers, Indian statutory payroll (EPF, ESI, Professional Tax, TDS), quarterly appraisals (PMS), and internal helpdesks.
-3. **CRM (Customer Relationship Management):** Streamlines enterprise sales pipelines, lead capturing, B2B company accounts, quotation drafting, and closed-won deal forecasting.
 
 ### Role-Based Access Control (RBAC) Matrix
 
@@ -95,7 +93,7 @@ Upon authenticating, administrators arrive at the **Admin Governance Center** (O
    * **CMS (Client Management System):** Gateway to client organizations, subscription plans, and tenant billing. Click **"Enter CMS →"**.
    * **HRM (Human Resource Management):** Gateway to internal workforce operations, biometric logs, statutory payroll, and recruitment. Click **"Enter HRM →"**.
 3. **Platform Switcher Dropdown:**  
-   Located at the top-right of every sub-screen, this dropdown allows instantaneous switching between `CMS`, `HRM`, and `CRM` without requiring re-authentication.
+   Located at the top-right of every sub-screen, this dropdown allows instantaneous switching between `CMS` and `HRM` without requiring re-authentication.
 
 ---
 
@@ -446,33 +444,7 @@ To address internal employee requests and workplace tickets, open **HR Helpdesk 
 
 ---
 
-## 7. CRM — Commercial Sales & Deal Pipeline
-
-Selecting **"CRM Sales"** from the platform switcher opens the enterprise sales management console:
-
-![CRM Dashboard](public/manual-screenshots/21_crm_dashboard.png)
-
-### Commercial Dashboard Metrics:
-* **Open Pipeline (₹1,20,00,000):** Aggregate value of active commercial opportunities across all open stages.
-* **Won Revenue (₹38,50,000):** Revenue secured from successfully closed deals in the current quarter.
-* **Weighted Forecast (₹71,50,000):** Probability-weighted expected revenue based on deal pipeline stages.
-* **Win Rate (100%):** Ratio of closed-won opportunities to total resolved deals.
-* **Commercial Lifecycle Funnel:**
-  $$\text{Inbound Leads (6)} \longrightarrow \text{Qualified Prospects (1)} \longrightarrow \text{Converted Deals (6)} \longrightarrow \text{Closed Won Accounts (3)}$$
-* **Pipeline Stage Distribution:**
-   * **Proposal:** ₹90,00,000 (2 Opportunities)
-   * **Negotiation:** ₹30,00,000 (1 Opportunity)
-   * **Won:** ₹38,50,000 (3 Accounts)
-
-### Sales Sidebar Modules:
-* **Leads:** Capture inbound inquiries, record lead sources, and assign opportunities to sales representatives.
-* **Contacts & Accounts:** Central directory of client organizations, corporate decision-makers, and key stakeholders.
-* **Deals / Pipeline:** Drag-and-drop Kanban board for advancing opportunities through deal stages.
-* **Quotes & Contracts:** Build formal commercial proposals and generate PDF contracts for client review.
-
----
-
-## 8. Master End-to-End Operational Workflows (SOPs)
+## 7. Master End-to-End Operational Workflows (SOPs)
 
 ### Workflow 1: Onboarding a New Corporate Client
 1. From the top platform switcher, select **CMS** $\to$ click **Client Onboarding**.
@@ -513,17 +485,7 @@ Selecting **"CRM Sales"** from the platform switcher opens the enterprise sales 
 
 ---
 
-### Workflow 5: Capturing a Lead and Closing an Enterprise Deal
-1. Switch to **CRM Sales** via the top platform switcher $\to$ click **Leads**.
-2. Click **"+ Add Lead"** and record inquiry details and source channel.
-3. Once qualified, click **"Convert to Deal"** to move the opportunity into the active sales pipeline.
-4. Drag the deal card across the Kanban board through **Discovery**, **Proposal**, and **Negotiation**.
-5. Generate a formal commercial quotation under **Quotes & Contracts**.
-6. When the client signs the contract, move the deal to **Closed Won**. The platform updates revenue metrics and pipeline forecasts automatically.
-
----
-
-## 9. Troubleshooting Guide & Frequently Asked Questions (FAQs)
+## 8. Troubleshooting Guide & Frequently Asked Questions (FAQs)
 
 ### Q1: An employee forgot their login password. How do I restore their access?
 * **Solution:** Check the **"Reset Requests"** notification in the top header. If the employee submitted a request, click **"Reset Password"** to generate new credentials. Alternatively, open their **360 Profile** $\to$ **Access Control** tab and initiate a direct password reset.

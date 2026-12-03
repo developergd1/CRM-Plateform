@@ -207,8 +207,9 @@ export const ClientSubscriptionView: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {['EMS', 'HRM'].map((mod) => {
-            const isAssigned = (subscription.assignedModules || []).includes(mod);
+          {['CMS', 'HRM'].map((mod) => {
+            const assigned = (subscription.assignedModules || []).map((m) => (m === 'EMS' ? 'CMS' : m));
+            const isAssigned = assigned.includes(mod);
             return (
               <div
                 key={mod}
@@ -220,10 +221,10 @@ export const ClientSubscriptionView: React.FC = () => {
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 font-black text-sm">
-                    <span>{mod === 'EMS' ? 'EMS — Workforce Management' : 'HRM — Enterprise HR & Payroll'}</span>
+                    <span>{mod === 'CMS' ? 'CMS — Client & Workforce Management' : 'HRM — Enterprise HR & Payroll'}</span>
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    {mod === 'EMS' && 'Employee onboarding, attendance tracking, leave requests, and document vault.'}
+                    {mod === 'CMS' && 'Employee onboarding, attendance tracking, leave requests, and document vault.'}
                     {mod === 'HRM' && 'Recruitment ATS, employee 360 lifecycle, payroll structures, and OKR goals.'}
                   </p>
                 </div>

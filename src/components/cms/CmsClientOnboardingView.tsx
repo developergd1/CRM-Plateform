@@ -36,7 +36,7 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
     gst: '',
     status: 'ACTIVE',
     remarks: '',
-    assignedModules: ['EMS'] as string[],
+    assignedModules: ['CMS'] as string[],
     customPassword: '',
   });
 
@@ -145,7 +145,7 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="w-full max-w-[1400px] mx-auto space-y-6">
       {/* Header */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
         <div>
@@ -393,28 +393,28 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* EMS Card */}
+            {/* CMS Card */}
             <div
-              onClick={() => toggleModule('EMS')}
+              onClick={() => toggleModule('CMS')}
               className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                formData.assignedModules.includes('EMS')
+                formData.assignedModules.includes('CMS')
                   ? 'border-[#0D9488] bg-[#0D9488]/5 shadow-xs'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-black text-slate-900 uppercase tracking-wider">EMS</span>
+                <span className="text-xs font-black text-slate-900 uppercase tracking-wider">CMS</span>
                 <div
                   className={`w-5 h-5 rounded-md flex items-center justify-center ${
-                    formData.assignedModules.includes('EMS')
+                    formData.assignedModules.includes('CMS')
                       ? 'bg-[#0D9488] text-white'
                       : 'border border-slate-300'
                   }`}
                 >
-                  {formData.assignedModules.includes('EMS') && <Check className="w-3.5 h-3.5" />}
+                  {formData.assignedModules.includes('CMS') && <Check className="w-3.5 h-3.5" />}
                 </div>
               </div>
-              <p className="text-[11px] font-bold text-slate-700">Employee Management System</p>
+              <p className="text-[11px] font-bold text-slate-700">Client Management System</p>
               <p className="text-[10px] text-slate-500 mt-1 leading-normal">
                 Client-specific workforce directory, clock-in tracking, leaves, tasks, and document vault.
               </p>

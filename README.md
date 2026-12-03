@@ -31,7 +31,7 @@ Render ke **Environment** tab me ye variables add karein:
 
 ---
 
-## ⚡ Vercel Deployment Guide (Deploy on Vercel)
+## ⚡ Vercel Deployment Guide (DeInvalid `prisma.user.update()` invocation: Raw query failed. Code: `unknown`. Message: `Kind: Connection pool for ac-gf8ntl2-shard-00-02.rh5mwsm.mongodb.net:27017 cleared because another operation failed with: Kind: I/O error: timed out, labels: {}, labels: {"RetryableWriteError", "TransientTransactionError"}`![alt text](image.png)ploy on Vercel)
 
 1. [Vercel Dashboard](https://vercel.com/dashboard) me jaakar **Add New...** -> **Project** select karein.
 2. `developergd1/CRM-Plateform` repository import karein.

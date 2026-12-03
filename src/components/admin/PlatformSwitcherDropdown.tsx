@@ -10,7 +10,6 @@ import {
   ChevronDown,
   LayoutGrid,
   Check,
-  TrendingUp,
 } from 'lucide-react';
 
 interface PlatformSwitcherDropdownProps {
@@ -56,14 +55,6 @@ export const PlatformSwitcherDropdown: React.FC<PlatformSwitcherDropdownProps> =
           badgeColor: 'bg-[#0D9488]/10 text-[#0D9488] border-[#0D9488]/20',
           dot: 'bg-[#0D9488]',
         };
-      case 'CRM':
-        return {
-          title: 'CRM Sales',
-          fullTitle: 'CRM Pipeline & Sales',
-          icon: TrendingUp,
-          badgeColor: 'bg-[#0D9488]/10 text-[#0D9488] border-[#0D9488]/20',
-          dot: 'bg-[#0D9488]',
-        };
       default:
         return {
           title: 'Platform Hub',
@@ -89,12 +80,6 @@ export const PlatformSwitcherDropdown: React.FC<PlatformSwitcherDropdownProps> =
       id: 'HRM',
       title: 'Enterprise HRM Suite',
       icon: Briefcase,
-      color: 'text-[#0D9488] bg-[#0D9488]/10',
-    },
-    {
-      id: 'CRM',
-      title: 'CRM — Sales & Deals',
-      icon: TrendingUp,
       color: 'text-[#0D9488] bg-[#0D9488]/10',
     },
   ];

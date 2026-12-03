@@ -151,8 +151,8 @@ export function checkModuleAccess(user: AuthUser, moduleName: string): NextRespo
   if (isAdmin(user.role)) return null;
 
   if (user.role === 'CLIENT') {
-    const assigned = (user.assignedModules || []).map((m) => m.toUpperCase());
-    const normalizedMod = moduleName.toUpperCase();
+    const assigned = (user.assignedModules || []).map((m) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()));
+    const normalizedMod = moduleName.toUpperCase() === 'EMS' ? 'CMS' : moduleName.toUpperCase();
     if (!assigned.includes(normalizedMod) && !assigned.includes('ALL')) {
       return NextResponse.json(
         {

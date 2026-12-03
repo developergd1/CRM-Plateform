@@ -210,8 +210,8 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({ onSelectPlat
       <div className="flex-1 flex overflow-hidden">
         {activeTab === 'cms-hub' ? (
           /* CMS Hub: Beautiful Animated Boxes (Medium Size) */
-          <main className="flex-1 flex flex-col justify-center items-center p-4 md:p-8 overflow-y-auto">
-            <div className="max-w-4xl w-full mx-auto space-y-6 my-auto">
+          <main className="flex-1 flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8 overflow-y-auto">
+            <div className="max-w-5xl w-full mx-auto space-y-6 my-auto">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-5">
                 {cmsBoxes.map((box) => {
                   const Icon = box.icon;

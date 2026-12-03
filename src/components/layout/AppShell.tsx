@@ -183,8 +183,8 @@ export const AppShell: React.FC = () => {
           else if (term.startsWith('GI-EMP-') || term.startsWith('EMP-')) setActiveTab('employees');
         }} />
 
-        <main className="flex-1 overflow-y-auto p-6 md:p-8">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <div className="w-full max-w-[1600px] mx-auto">
             {renderActiveView()}
           </div>
         </main>

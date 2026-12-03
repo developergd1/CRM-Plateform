@@ -331,9 +331,17 @@ export const CmsClientsListView: React.FC<CmsClientsListViewProps> = ({
                 </tr>
               ) : (
                 filtered.map((client) => {
-                  const modules = Array.isArray(client.assignedModules) && client.assignedModules.length > 0
+                  const rawModules = Array.isArray(client.assignedModules) && client.assignedModules.length > 0
                     ? client.assignedModules
-                    : ['EMS'];
+                    : ['CMS'];
+                  const modules = Array.from(
+                    new Set(
+                      rawModules
+                        .map((m) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+                        .filter((m) => ['CMS', 'HRM'].includes(m))
+                    )
+                  );
+                  const displayModules = modules.length > 0 ? modules : ['CMS'];
 
                   return (
                     <tr key={client.id} className="hover:bg-slate-50/80 transition-colors">
@@ -407,7 +415,7 @@ export const CmsClientsListView: React.FC<CmsClientsListViewProps> = ({
                       {/* Assigned Modules */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1 flex-wrap">
-                          {modules.map((m) => (
+                          {displayModules.map((m) => (
                             <span
                               key={m}
                               className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200"
@@ -449,7 +457,7 @@ export const CmsClientsListView: React.FC<CmsClientsListViewProps> = ({
                         {/* 3. Edit Button */}
                         <button
                           type="button"
-                          onClick={() => setEditingClient({ ...client, assignedModules: modules })}
+                          onClick={() => setEditingClient({ ...client, assignedModules: displayModules })}
                           className="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                           title="Edit Client"
                         >
@@ -548,18 +556,24 @@ export const CmsClientsListView: React.FC<CmsClientsListViewProps> = ({
 
               {/* Module Toggles */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1.5">Assigned Modules</label>
+                <label className="block font-bold text-slate-700 mb-1.5">Assigned Modules (CMS & HRM only)</label>
                 <div className="grid grid-cols-2 gap-2">
-                  {['EMS', 'HRM'].map((mod) => {
-                    const isChecked = editingClient.assignedModules?.includes(mod);
+                  {['CMS', 'HRM'].map((mod) => {
+                    const currentClean = Array.from(
+                      new Set(
+                        (editingClient.assignedModules || ['CMS'])
+                          .map((m) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+                          .filter((m) => ['CMS', 'HRM'].includes(m))
+                      )
+                    );
+                    const isChecked = currentClean.includes(mod);
                     return (
                       <div
                         key={mod}
                         onClick={() => {
-                          const current = editingClient.assignedModules || ['EMS'];
-                          const next = current.includes(mod)
-                            ? current.filter((m) => m !== mod)
-                            : [...current, mod];
+                          const next = isChecked
+                            ? currentClean.filter((m) => m !== mod)
+                            : [...currentClean, mod];
                           if (next.length > 0) {
                             setEditingClient({ ...editingClient, assignedModules: next });
                           }

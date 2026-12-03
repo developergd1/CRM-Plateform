@@ -6,7 +6,6 @@ import { AdminLoginView } from '@/components/auth/AdminLoginView';
 import { AdminPlatformGateway, PlatformProfile } from '@/components/admin/AdminPlatformGateway';
 import { CmsPlatformShell } from '@/components/cms/CmsPlatformShell';
 import { HrmPlatformShell } from '@/components/hrm/HrmPlatformShell';
-import { CrmPlatformShell } from '@/components/layout/CrmPlatformShell';
 import { GrowthIndiaLogo } from '@/components/brand/GrowthIndiaLogo';
 import { ShieldAlert, ArrowLeft, LogOut, Lock } from 'lucide-react';
 import Link from 'next/link';
@@ -23,7 +22,7 @@ export const AdminConsoleShell: React.FC = () => {
       const saved = localStorage.getItem('gi_admin_selected_platform') as any;
       if (saved === 'EMPLOYEE_MANAGEMENT' || saved === 'CMS') {
         setSelectedPlatform('CMS');
-      } else if (saved === 'HRM' || saved === 'GATEWAY' || saved === 'CRM') {
+      } else if (saved === 'HRM' || saved === 'GATEWAY') {
         setSelectedPlatform(saved);
       }
     } catch {}
@@ -144,9 +143,6 @@ export const AdminConsoleShell: React.FC = () => {
     case 'HRM':
       if (!canAdminAccessPlatform(user, 'HRM')) return renderRestrictedPlatform('Enterprise HRM Suite');
       return <HrmPlatformShell onSelectPlatform={handleSelectPlatform} />;
-    case 'CRM':
-      if (!canAdminAccessPlatform(user, 'CRM')) return renderRestrictedPlatform('CRM Sales Platform');
-      return <CrmPlatformShell onSelectPlatform={handleSelectPlatform} />;
     case 'GATEWAY':
     default:
       return <AdminPlatformGateway onSelectPlatform={handleSelectPlatform} />;

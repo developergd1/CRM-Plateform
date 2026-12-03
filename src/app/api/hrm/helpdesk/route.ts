@@ -26,11 +26,10 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') as any;
 
     if (user.role === 'EMPLOYEE') {
-      const ownEmpId = user.employeeProfile?.id || user.employeeId;
-      if (employeeId && employeeId !== ownEmpId && employeeId !== user.employeeProfile?.id && employeeId !== user.employeeId) {
-        return NextResponse.json({ error: 'Permission denied. You can only view your own helpdesk tickets.' }, { status: 403 });
-      }
-      employeeId = ownEmpId || null;
+      return NextResponse.json({
+        success: true,
+        tickets: [],
+      });
     }
 
     const tickets = await getHelpdeskTickets({

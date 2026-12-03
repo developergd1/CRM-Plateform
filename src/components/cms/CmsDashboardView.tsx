@@ -218,16 +218,16 @@ export const CmsDashboardView: React.FC<CmsDashboardViewProps> = ({ onNavigateTa
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-          {/* EMS Module */}
+          {/* CMS Module */}
           <div className="p-4 rounded-xl border border-teal-200 bg-teal-50/40 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-teal-900 uppercase tracking-wider">EMS (Employee Mgmt)</span>
+              <span className="text-xs font-black text-teal-900 uppercase tracking-wider">CMS (Client Management)</span>
               <span className="text-xs font-mono font-bold px-2 py-0.5 bg-teal-100 text-teal-800 rounded-md">
-                {moduleDist.EMS} Clients
+                {moduleDist.CMS ?? moduleDist.EMS ?? 0} Clients
               </span>
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              Workforce directory, attendance clocking, leave quotas, tasks, and document vault.
+              Client workforce directory, attendance clocking, leave quotas, tasks, and document vault.
             </p>
           </div>
 
@@ -305,7 +305,13 @@ export const CmsDashboardView: React.FC<CmsDashboardViewProps> = ({ onNavigateTa
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1 flex-wrap">
-                          {c.assignedModules.map((m: string) => (
+                          {Array.from(
+                            new Set(
+                              (c.assignedModules || ['CMS'])
+                                .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+                                .filter((m: string) => ['CMS', 'HRM'].includes(m))
+                            )
+                          ).map((m: string) => (
                             <span
                               key={m}
                               className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200"

@@ -33,6 +33,8 @@ import {
   Square,
   ExternalLink,
   Clock,
+  Menu,
+  X,
 } from 'lucide-react';
 import { clientCache } from '@/lib/client-cache';
 import { EmployeeTasksView } from '@/components/tasks/EmployeeTasksView';
@@ -47,6 +49,7 @@ import { PresenceTracker } from '../presence/PresenceTracker';
 export const EmployeePortalShell: React.FC = () => {
   const { user, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isWorkOpen, setIsWorkOpen] = useState(true);
   const cacheKey = user?.employeeId ? `emp_profile_${user.employeeId}` : null;
   const initialProfile = cacheKey ? clientCache.get<any>(cacheKey, 30 * 60 * 1000) : null;
@@ -98,39 +101,52 @@ export const EmployeePortalShell: React.FC = () => {
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard Overview', icon: LayoutDashboard },
-    { id: 'profile', label: 'My Profile', icon: User },
     { id: 'work-today', label: 'Attendance & Clock', icon: Calendar },
     { id: 'work-tasks', label: 'My Tasks', icon: CheckSquare },
     { id: 'work-leave', label: 'Leave Applications', icon: Coffee },
-    { id: 'work-regularization', label: 'Regularization', icon: Clock },
-    { id: 'documents', label: 'Personal Documents', icon: FolderLock },
     { id: 'payroll', label: 'Payroll & Payslips', icon: CreditCard },
-    { id: 'helpdesk', label: 'HR Requests & Tickets', icon: LifeBuoy },
+    { id: 'helpdesk', label: 'Formal HR Requests', icon: LifeBuoy },
   ];
 
   return (
     <div className="flex h-screen bg-slate-100/70 overflow-hidden font-sans">
       <PresenceTracker activeTab={activeTab} />
-      {/* LEFT SIDEBAR (Clean Modern White Theme) */}
-      <aside className="w-64 bg-white text-slate-800 flex flex-col shrink-0 border-r border-slate-200 select-none">
+
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-40 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* LEFT SIDEBAR (Clean Modern White Theme + Responsive Drawer) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-72 bg-white text-slate-800 flex flex-col shrink-0 border-r border-slate-200 select-none transform transition-all duration-300 ease-out lg:static lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+      >
         {/* Brand Header */}
-        <div className="h-16 flex items-center px-5 border-b border-slate-200 bg-white">
+        <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200 bg-white">
           <GrowthIndiaLogo size="sm" />
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            aria-label="Close navigation menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Employee Status Badge */}
-        <div className="mx-3 mt-3.5 p-2.5 bg-teal-50 border border-teal-200 rounded-xl flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-teal-600 animate-pulse" />
-            <span className="text-[11px] font-bold text-teal-950 uppercase tracking-wider">EMPLOYEE</span>
-          </div>
-          <span className="text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-teal-600 text-white shadow-xs">
-            {user?.employeeId || 'STAFF'}
-          </span>
+        <div className="mx-4 mt-4 p-3 bg-teal-50 border border-teal-200 rounded-xl flex items-center gap-2.5 shadow-xs">
+          <div className="w-2.5 h-2.5 rounded-full bg-teal-600 animate-pulse shrink-0" />
+          <span className="text-xs font-extrabold text-teal-950 uppercase tracking-wider">Employee Portal</span>
         </div>
 
         {/* Navigation Links Area */}
-        <div className="flex-1 overflow-y-auto py-3 px-3 space-y-1">
+        <div className="flex-1 overflow-y-auto py-4 px-3.5 space-y-1.5">
           {navItems.map((item) => {
             const ItemIcon = item.icon;
             const isActive = activeTab === item.id;
@@ -139,17 +155,20 @@ export const EmployeePortalShell: React.FC = () => {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer group ${
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer group ${
                   isActive
-                    ? 'bg-teal-600 text-white font-bold shadow-xs'
-                    : 'text-slate-600 hover:text-teal-700 hover:bg-teal-50/70 hover:font-bold'
+                    ? 'bg-teal-600 text-white font-bold shadow-sm'
+                    : 'text-slate-700 hover:text-teal-800 hover:bg-teal-50/80 hover:translate-x-0.5'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <ItemIcon
-                    className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
-                      isActive ? 'text-white' : 'text-slate-400 group-hover:text-teal-600'
+                    className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                      isActive ? 'text-white' : 'text-slate-500 group-hover:text-teal-600'
                     }`}
                   />
                   <span className="truncate">{item.label}</span>
@@ -159,35 +178,52 @@ export const EmployeePortalShell: React.FC = () => {
           })}
         </div>
 
-        {/* DOWN-LEFT PROFILE CARD + QUICK SIGN OUT */}
-        <div className="p-3 border-t border-slate-200 bg-slate-50/70 space-y-2">
-          <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
+        {/* DOWN-LEFT PROFILE CARD (Clickable to open My Profile) + QUICK SIGN OUT */}
+        <div className="p-4 border-t border-slate-200 bg-slate-50/80 space-y-2.5">
+          <div
+            className={`p-3 rounded-2xl bg-white border transition-all shadow-xs space-y-3 ${
+              activeTab === 'profile'
+                ? 'border-teal-500 ring-2 ring-teal-500/20'
+                : 'border-slate-200'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('profile');
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-3 text-left rounded-xl p-1.5 -m-1.5 hover:bg-teal-50/70 transition-all cursor-pointer group"
+              title="Click to open My Profile"
+            >
+              <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center font-bold text-base shrink-0 shadow-xs group-hover:scale-105 transition-transform">
                 {user?.fullName?.charAt(0) || 'E'}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-slate-900 truncate leading-tight" title={user?.fullName}>
-                  {user?.fullName || 'Staff Member'}
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-sm font-bold text-slate-900 truncate leading-snug group-hover:text-teal-700 transition-colors" title={user?.fullName}>
+                    {user?.fullName || 'Staff Member'}
+                  </p>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </div>
+                <p className="text-xs text-slate-600 truncate leading-snug mt-0.5" title={emp?.designation || user?.designation}>
+                  {emp?.designation || user?.designation || 'Staff'}
                 </p>
-                <p className="text-[10px] text-slate-500 truncate leading-tight mt-0.5" title={emp?.designation || user?.designation}>
-                  {emp?.designation || user?.designation || 'Staff'} • <span className="font-semibold text-teal-700">{emp?.client?.companyName || 'Assigned'}</span>
-                </p>
-                <div className="flex items-center gap-1 mt-1">
-                  <span className="font-mono text-[9px] font-bold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                <div className="flex items-center gap-1.5 mt-1.5">
+                  <span className="font-mono text-xs font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200 truncate">
                     {user?.employeeId}
                   </span>
                 </div>
               </div>
-            </div>
+            </button>
 
             <button
               type="button"
               onClick={logout}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-semibold text-slate-700 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all cursor-pointer"
               title="Sign Out"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
               <span>Sign Out</span>
             </button>
           </div>
@@ -197,9 +233,17 @@ export const EmployeePortalShell: React.FC = () => {
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50 text-slate-800">
         {/* Top Header */}
-        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0 shadow-sm sticky top-0 z-30">
-          <div className="flex items-center gap-3">
-            <h1 className="title-interactive-hover text-base font-black text-slate-800">
+        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 shadow-sm sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 shrink-0"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <h1 className="title-interactive-hover text-lg sm:text-xl font-extrabold text-slate-900 truncate">
               {activeTab === 'dashboard' && 'Employee Workspace Dashboard'}
               {activeTab === 'profile' && 'Personal & Employment Profile'}
               {activeTab === 'work-today' && 'Attendance, Timesheet & Punch Telemetry'}
@@ -221,73 +265,65 @@ export const EmployeePortalShell: React.FC = () => {
         </header>
 
         {/* Main Content Scrollable Area */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 bg-slate-50 text-slate-800 space-y-6">
-          <div className="max-w-5xl mx-auto space-y-6">
-            {/* Welcome Card */}
-            <div className="card-premium interactive-box-hover bg-white rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 border border-slate-200">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center font-black text-2xl text-teal-700 shadow-xs shrink-0">
-                  {user?.fullName?.charAt(0) || 'E'}
-                </div>
-                <div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-50 border border-emerald-200 rounded-full text-[10px] font-black text-emerald-700 mb-1.5">
-                    <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>ACTIVE WORKSPACE</span>
-                  </div>
-                  <h1 className="title-interactive-hover text-2xl font-black text-slate-900">{user?.fullName}</h1>
-                  <p className="subtitle-interactive-hover text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                    <span className="font-mono text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">{user?.employeeId}</span>
-                    <span>• {emp?.designation || user?.designation} • {emp?.departmentName || user?.departmentName}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 flex-wrap">
-                <div className="card-premium interactive-box-hover bg-slate-50 p-4 rounded-2xl border border-slate-200 text-xs space-y-1 shrink-0 cursor-pointer">
-                  <div className="text-slate-500">Assigned Client / Company:</div>
-                  <div className="font-bold text-slate-900 flex items-center gap-1.5 text-sm">
-                    <Building2 className="w-4 h-4 text-teal-600" />
-                    <span>{emp?.client?.companyName || user?.companyName || 'Growth India'}</span>
-                  </div>
-                </div>
-
-                <div className="card-premium interactive-box-hover bg-slate-50 p-4 rounded-2xl border border-slate-200 text-xs space-y-1 shrink-0 cursor-pointer">
-                  <div className="text-slate-500">Assigned Shift Window:</div>
-                  <div className="font-bold text-teal-700 flex items-center gap-1.5 text-sm font-mono">
-                    <Clock className="w-4 h-4 text-teal-600" />
-                    <span>
-                      {emp?.shiftStartTime === 'FLEXIBLE'
-                        ? 'Flexible Hours'
-                        : `${formatTo12Hour(emp?.shiftStartTime || '10:00')} – ${formatTo12Hour(emp?.shiftEndTime || '19:00')}`}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 text-slate-800 space-y-6">
+          <div className="w-full max-w-[1600px] mx-auto space-y-6">
             {/* Tab View Switcher */}
             {activeTab === 'dashboard' ? (
               <div className="space-y-6">
+                {/* Welcome Card (Shown only on Dashboard Overview) */}
+                <div className="card-premium interactive-box-hover bg-white rounded-3xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6 border border-slate-200">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="w-16 h-16 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center font-black text-2xl text-teal-700 shadow-xs shrink-0">
+                      {user?.fullName?.charAt(0) || 'E'}
+                    </div>
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <h1 className="title-interactive-hover text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
+                          {user?.fullName}
+                        </h1>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-50 border border-emerald-200 rounded-full text-xs font-bold text-emerald-700 shrink-0">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                          ACTIVE
+                        </span>
+                      </div>
+                      <p className="text-sm text-slate-600 font-medium">
+                        {emp?.designation || user?.designation} • {emp?.departmentName || user?.departmentName}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="card-premium interactive-box-hover bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-1 cursor-pointer flex flex-col justify-center shrink-0">
+                    <div className="text-xs font-medium text-slate-500">Assigned Shift Window</div>
+                    <div className="font-bold text-teal-700 flex items-center gap-2 text-sm sm:text-base font-mono">
+                      <Clock className="w-4 h-4 text-teal-600 shrink-0" />
+                      <span>
+                        {emp?.shiftStartTime === 'FLEXIBLE'
+                          ? 'Flexible Hours'
+                          : `${formatTo12Hour(emp?.shiftStartTime || '10:00')} – ${formatTo12Hour(emp?.shiftEndTime || '19:00')}`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
                 {/* Dashboard Metrics / Quick Stat Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                   {/* Today Attendance Stat */}
                   <div
                     onClick={() => setActiveTab('work-today')}
-                    className="card-premium interactive-box-hover bg-white p-5 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-growth-teal/50 transition group"
+                    className="card-premium interactive-box-hover bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-growth-teal/50 transition group flex flex-col justify-between h-full"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-growth-teal group-hover:scale-105 transition">
+                      <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-growth-teal group-hover:scale-105 transition">
                         <Calendar className="w-5 h-5" />
                       </div>
-                      <span className="text-[10px] font-bold text-growth-teal flex items-center gap-0.5 group-hover:translate-x-0.5 transition">
-                        Open <ArrowUpRight className="w-3.5 h-3.5" />
+                      <span className="text-xs font-bold text-growth-teal flex items-center gap-1 group-hover:translate-x-0.5 transition">
+                        Open <ArrowUpRight className="w-4 h-4" />
                       </span>
                     </div>
-                    <div className="mt-3">
-                      <div className="text-xs text-slate-500 font-medium">Daily Attendance</div>
-                      <div className="text-lg font-black text-slate-800 mt-0.5">Punch & Clock</div>
-                      <div className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <div className="mt-4">
+                      <div className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Daily Attendance</div>
+                      <div className="text-xl font-black text-slate-900 mt-1">Punch & Clock</div>
+                      <div className="text-xs text-emerald-700 font-semibold mt-1.5 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                         Shift Live Tracking
                       </div>
                     </div>
@@ -296,21 +332,21 @@ export const EmployeePortalShell: React.FC = () => {
                   {/* Tasks Stat */}
                   <div
                     onClick={() => setActiveTab('work-tasks')}
-                    className="card-premium interactive-box-hover bg-white p-5 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-indigo-400/50 transition group"
+                    className="card-premium interactive-box-hover bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-indigo-400/50 transition group flex flex-col justify-between h-full"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 group-hover:scale-105 transition">
+                      <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 group-hover:scale-105 transition">
                         <CheckSquare className="w-5 h-5" />
                       </div>
-                      <span className="text-[10px] font-bold text-indigo-600 flex items-center gap-0.5 group-hover:translate-x-0.5 transition">
-                        View <ArrowUpRight className="w-3.5 h-3.5" />
+                      <span className="text-xs font-bold text-indigo-600 flex items-center gap-1 group-hover:translate-x-0.5 transition">
+                        View <ArrowUpRight className="w-4 h-4" />
                       </span>
                     </div>
-                    <div className="mt-3">
-                      <div className="text-xs text-slate-500 font-medium">Assigned Tasks</div>
-                      <div className="text-lg font-black text-slate-800 mt-0.5">My Deliverables</div>
-                      <div className="text-[11px] text-slate-400 font-medium mt-1">
-                        TODO & In Progress Kanban
+                    <div className="mt-4">
+                      <div className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Assigned Tasks</div>
+                      <div className="text-xl font-black text-slate-900 mt-1">My Deliverables</div>
+                      <div className="text-xs text-slate-500 font-medium mt-1.5">
+                        TODO & In Progress
                       </div>
                     </div>
                   </div>
@@ -318,64 +354,50 @@ export const EmployeePortalShell: React.FC = () => {
                   {/* Leave & Entitlements */}
                   <div
                     onClick={() => setActiveTab('work-leave')}
-                    className="card-premium interactive-box-hover bg-white p-5 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-amber-400/50 transition group"
+                    className="card-premium interactive-box-hover bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-amber-400/50 transition group flex flex-col justify-between h-full"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 group-hover:scale-105 transition">
+                      <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 group-hover:scale-105 transition">
                         <Coffee className="w-5 h-5" />
                       </div>
-                      <span className="text-[10px] font-bold text-amber-600 flex items-center gap-0.5 group-hover:translate-x-0.5 transition">
-                        Apply <ArrowUpRight className="w-3.5 h-3.5" />
+                      <span className="text-xs font-bold text-amber-600 flex items-center gap-1 group-hover:translate-x-0.5 transition">
+                        Apply <ArrowUpRight className="w-4 h-4" />
                       </span>
                     </div>
-                    <div className="mt-3">
-                      <div className="text-xs text-slate-500 font-medium">Leave & Offs</div>
-                      <div className="text-lg font-black text-slate-800 mt-0.5">Leave Applications</div>
-                      <div className="text-[11px] text-slate-400 font-medium mt-1">
-                        Check status & balance
+                    <div className="mt-4">
+                      <div className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Leave & Offs</div>
+                      <div className="text-xl font-black text-slate-900 mt-1">Leave Applications</div>
+                      <div className="text-xs text-slate-500 font-medium mt-1.5">
+                        Status & Balance
                       </div>
                     </div>
                   </div>
 
-                  {/* Documents & KYC */}
+                  {/* Payroll & Payslips */}
                   <div
-                    onClick={() => setActiveTab('documents')}
-                    className="card-premium interactive-box-hover bg-white p-5 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-emerald-400/50 transition group"
+                    onClick={() => setActiveTab('payroll')}
+                    className="card-premium interactive-box-hover bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-emerald-400/50 transition group flex flex-col justify-between h-full"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 group-hover:scale-105 transition">
-                        <FolderLock className="w-5 h-5" />
+                      <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 group-hover:scale-105 transition">
+                        <CreditCard className="w-5 h-5" />
                       </div>
-                      <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-0.5 group-hover:translate-x-0.5 transition">
-                        Vault <ArrowUpRight className="w-3.5 h-3.5" />
+                      <span className="text-xs font-bold text-emerald-600 flex items-center gap-1 group-hover:translate-x-0.5 transition">
+                        View <ArrowUpRight className="w-4 h-4" />
                       </span>
                     </div>
-                    <div className="mt-3">
-                      <div className="text-xs text-slate-500 font-medium">Document Vault</div>
-                      <div className="text-lg font-black text-slate-800 mt-0.5">KYC & Records</div>
-                      <div className="text-[11px] text-slate-400 font-medium mt-1">
-                        Letters, IDs & Contracts
+                    <div className="mt-4">
+                      <div className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Compensation</div>
+                      <div className="text-xl font-black text-slate-900 mt-1">Payroll & Payslips</div>
+                      <div className="text-xs text-slate-500 font-medium mt-1.5">
+                        Salary Slips & Breakdown
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Dashboard Today Punch View & Quick Jump */}
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h2 className="title-interactive-hover text-base font-black text-slate-900">Today&apos;s Time & Attendance Snapshot</h2>
-                      <p className="subtitle-interactive-hover text-xs text-slate-500">Log punch telemetry and track working duration in real time</p>
-                    </div>
-                    <button
-                      onClick={() => setActiveTab('work-today')}
-                      className="text-xs font-bold text-growth-teal hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      Full Timesheet Calendar <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <EmployeeAttendanceView />
-                </div>
+                {/* Dashboard Today Punch View & Daily Sheet */}
+                <EmployeeAttendanceView />
               </div>
             ) : activeTab === 'work-today' ? (
               <EmployeeAttendanceView />
@@ -396,71 +418,71 @@ export const EmployeePortalShell: React.FC = () => {
             ) : activeTab === 'profile' ? (
               <div className="space-y-6">
                 {/* Profile Information Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
                   {/* Personal Information */}
-                  <div className="card-premium interactive-box-hover bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 cursor-pointer">
-                    <div className="flex items-center gap-2.5 pb-3 border-b border-slate-200">
-                      <div className="p-2 rounded-xl bg-teal-50 text-growth-teal border border-teal-100">
-                        <User className="w-4 h-4" />
+                  <div className="card-premium interactive-box-hover bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col cursor-pointer">
+                    <div className="flex items-center gap-3 pb-4 border-b border-slate-200 mb-4">
+                      <div className="p-2.5 rounded-xl bg-teal-50 text-growth-teal border border-teal-100">
+                        <User className="w-5 h-5" />
                       </div>
-                      <h3 className="title-interactive-hover text-sm font-black text-slate-900">Personal Profile</h3>
+                      <h3 className="title-interactive-hover text-lg font-black text-slate-900">Personal Profile</h3>
                     </div>
 
-                    <div className="space-y-3 text-xs">
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Full Name</span>
-                        <span className="font-bold text-slate-900">{emp?.fullName || user?.fullName}</span>
+                    <div className="space-y-3.5 text-sm flex-1">
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Full Name</span>
+                        <span className="font-bold text-slate-900 text-right">{emp?.fullName || user?.fullName}</span>
                       </div>
 
                       {emp?.fatherMotherName && (
-                        <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                          <span className="text-slate-500">Father&apos;s / Mother&apos;s Name</span>
-                          <span className="font-bold text-slate-800">{emp.fatherMotherName}</span>
+                        <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                          <span className="text-slate-500 font-medium">Father&apos;s / Mother&apos;s Name</span>
+                          <span className="font-bold text-slate-800 text-right">{emp.fatherMotherName}</span>
                         </div>
                       )}
 
                       {emp?.dob && (
-                        <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                          <span className="text-slate-500">Date of Birth</span>
-                          <span className="font-bold text-slate-800">{new Date(emp.dob).toLocaleDateString()}</span>
+                        <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                          <span className="text-slate-500 font-medium">Date of Birth</span>
+                          <span className="font-bold text-slate-800 text-right">{new Date(emp.dob).toLocaleDateString()}</span>
                         </div>
                       )}
 
                       {emp?.gender && (
-                        <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                          <span className="text-slate-500">Gender</span>
-                          <span className="font-bold text-slate-800">{emp.gender}</span>
+                        <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                          <span className="text-slate-500 font-medium">Gender</span>
+                          <span className="font-bold text-slate-800 text-right">{emp.gender}</span>
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Mobile Phone</span>
-                        <span className="font-bold text-slate-800">{emp?.phone || '—'}</span>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Mobile Phone</span>
+                        <span className="font-bold text-slate-800 text-right">{emp?.phone || '—'}</span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Registered Email</span>
-                        <span className="font-bold text-growth-teal">{user?.email}</span>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Registered Email</span>
+                        <span className="font-bold text-growth-teal text-right break-all">{user?.email}</span>
                       </div>
 
                       {emp?.panMasked && (
-                        <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                          <span className="text-slate-500">PAN Number</span>
-                          <span className="font-mono font-bold text-growth-gold">{emp.panMasked}</span>
+                        <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                          <span className="text-slate-500 font-medium">PAN Number</span>
+                          <span className="font-mono font-bold text-growth-gold text-right">{emp.panMasked}</span>
                         </div>
                       )}
 
                       {(emp?.aadhaarMasked || emp?.aadharNumber) && (
-                        <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                          <span className="text-slate-500">Aadhar Number</span>
-                          <span className="font-mono font-bold text-slate-800">{emp.aadhaarMasked || emp.aadharNumber}</span>
+                        <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                          <span className="text-slate-500 font-medium">Aadhar Number</span>
+                          <span className="font-mono font-bold text-slate-800 text-right">{emp.aadhaarMasked || emp.aadharNumber}</span>
                         </div>
                       )}
 
                       {emp?.address && (
-                        <div className="py-1">
+                        <div className="pt-1.5">
                           {emp.address.includes('Temporary:') || emp.address.includes('Permanent:') ? (
-                            <div className="space-y-1.5">
+                            <div className="space-y-2">
                               {emp.address.split('\n').map((line: string, idx: number) => {
                                 const isTemp = line.startsWith('Temporary:');
                                 const isPerm = line.startsWith('Permanent:');
@@ -468,16 +490,16 @@ export const EmployeePortalShell: React.FC = () => {
                                 const val = line.replace(/^(Temporary|Permanent):\s*/, '');
                                 return (
                                   <div key={idx}>
-                                    <span className="text-slate-400 block mb-0.5 text-[11px] uppercase tracking-wider">{label}</span>
-                                    <span className="font-medium text-slate-700">{val}</span>
+                                    <span className="text-slate-500 block mb-0.5 text-xs uppercase tracking-wider font-semibold">{label}</span>
+                                    <span className="font-medium text-slate-800">{val}</span>
                                   </div>
                                 );
                               })}
                             </div>
                           ) : (
-                            <div>
-                              <span className="text-slate-500 block mb-0.5">Address</span>
-                              <span className="font-medium text-slate-700">{emp.address}</span>
+                            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                              <span className="text-slate-500 font-medium shrink-0">Address</span>
+                              <span className="font-medium text-slate-800 sm:text-right">{emp.address}</span>
                             </div>
                           )}
                         </div>
@@ -486,55 +508,55 @@ export const EmployeePortalShell: React.FC = () => {
                   </div>
 
                   {/* Employment & Job Details */}
-                  <div className="card-premium interactive-box-hover bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 cursor-pointer">
-                    <div className="flex items-center gap-2.5 pb-3 border-b border-slate-200">
-                      <div className="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
-                        <Briefcase className="w-4 h-4" />
+                  <div className="card-premium interactive-box-hover bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col cursor-pointer">
+                    <div className="flex items-center gap-3 pb-4 border-b border-slate-200 mb-4">
+                      <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
+                        <Briefcase className="w-5 h-5" />
                       </div>
-                      <h3 className="title-interactive-hover text-sm font-black text-slate-900">Employment Information</h3>
+                      <h3 className="title-interactive-hover text-lg font-black text-slate-900">Employment Information</h3>
                     </div>
 
-                    <div className="space-y-3 text-xs">
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Employee ID</span>
-                        <span className="font-mono font-bold text-growth-teal">{user?.employeeId}</span>
+                    <div className="space-y-3.5 text-sm flex-1">
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Employee ID</span>
+                        <span className="font-mono font-bold text-growth-teal text-right">{user?.employeeId}</span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Client / Employer</span>
-                        <span className="font-bold text-slate-900">{emp?.client?.companyName || user?.companyName || 'Internal'}</span>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Client / Employer</span>
+                        <span className="font-bold text-slate-900 text-right">{emp?.client?.companyName || user?.companyName || 'Internal'}</span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Department</span>
-                        <span className="font-bold text-slate-800">{emp?.departmentName || user?.departmentName || 'General Operations'}</span>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Department</span>
+                        <span className="font-bold text-slate-800 text-right">{emp?.departmentName || user?.departmentName || 'General Operations'}</span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Designation</span>
-                        <span className="font-bold text-slate-800">{emp?.designation || user?.designation}</span>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Designation</span>
+                        <span className="font-bold text-slate-800 text-right">{emp?.designation || user?.designation}</span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Job Location</span>
-                        <span className="font-bold text-slate-800">{emp?.jobLocation || emp?.location || 'Headquarters'}</span>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Job Location</span>
+                        <span className="font-bold text-slate-800 text-right">{emp?.jobLocation || emp?.location || 'Headquarters'}</span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Date of Joining</span>
-                        <span className="font-bold text-slate-800">
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Date of Joining</span>
+                        <span className="font-bold text-slate-800 text-right">
                           {emp?.joiningDate ? new Date(emp.joiningDate).toLocaleDateString() : '—'}
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                        <span className="text-slate-500">Employment Type</span>
-                        <span className="font-bold text-slate-800">{emp?.employmentType || 'Full-Time'}</span>
+                      <div className="flex items-center justify-between gap-4 py-1.5 border-b border-slate-100">
+                        <span className="text-slate-500 font-medium">Employment Type</span>
+                        <span className="font-bold text-slate-800 text-right">{emp?.employmentType || 'Full-Time'}</span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1">
-                        <span className="text-slate-500">Account Status</span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <div className="flex items-center justify-between gap-4 pt-1.5">
+                        <span className="text-slate-500 font-medium">Account Status</span>
+                        <span className="px-2.5 py-1 rounded-md text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
                           {emp?.status || 'ACTIVE'}
                         </span>
                       </div>
@@ -543,11 +565,11 @@ export const EmployeePortalShell: React.FC = () => {
                 </div>
 
                 {/* Security & Governance Notice */}
-                <div className="panel-premium p-4 bg-amber-50/70 border border-amber-200 rounded-2xl text-xs text-amber-900 flex items-start gap-3 shadow-sm">
+                <div className="panel-premium p-5 bg-amber-50/70 border border-amber-200 rounded-2xl text-sm text-amber-900 flex items-start gap-3.5 shadow-sm">
                   <ShieldCheck className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-slate-900">Platform Security & Governance Notice:</span>
-                    <p className="mt-0.5 leading-relaxed text-slate-600">
+                    <p className="mt-1 leading-relaxed text-slate-700">
                       Your profile is verified and active. Employees are strictly prohibited from onboarding other personnel. Disciplinary actions or policy breaches can lead to immediate account access revocation by Client or Platform Administrators.
                     </p>
                   </div>

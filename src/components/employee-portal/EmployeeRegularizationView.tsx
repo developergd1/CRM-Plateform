@@ -87,16 +87,11 @@ export const EmployeeRegularizationView: React.FC = () => {
     <div className="space-y-6">
       {/* Header Banner */}
       <div className="panel-premium bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3.5">
           <div className="p-3 bg-teal-50 border border-teal-200 text-teal-700 rounded-2xl">
             <Clock className="w-6 h-6" />
           </div>
-          <div>
-            <h1 className="title-interactive-hover text-xl font-black text-slate-900">Attendance Regularization</h1>
-            <p className="subtitle-interactive-hover text-xs text-slate-500 font-medium mt-0.5">
-              Submit attendance punch corrections and track manager approvals
-            </p>
-          </div>
+          <h1 className="title-interactive-hover text-2xl font-black text-slate-900">Attendance Regularization</h1>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -111,7 +106,7 @@ export const EmployeeRegularizationView: React.FC = () => {
 
           <button
             onClick={() => setShowApplyModal(true)}
-            className="interactive-btn-hover flex items-center gap-2 px-4 py-2.5 bg-growth-teal hover:bg-growth-tealDark text-white text-xs font-bold rounded-xl shadow-tealGlow transition"
+            className="interactive-btn-hover flex items-center gap-2 px-5 py-2.5 bg-growth-teal hover:bg-growth-tealDark text-white text-sm font-bold rounded-xl shadow-tealGlow transition"
           >
             <Plus className="w-4 h-4" />
             <span>Request Correction</span>

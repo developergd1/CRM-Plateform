@@ -93,7 +93,7 @@ export async function GET(req: NextRequest) {
       let aadharNumber = '';
       let companyType = c.companyType || 'Private Limited';
       let remarks = c.remarks || '';
-      let assignedModules = Array.isArray(c.assignedModules) && c.assignedModules.length > 0 ? c.assignedModules : ['EMS'];
+      let rawModules = Array.isArray(c.assignedModules) && c.assignedModules.length > 0 ? c.assignedModules : ['CMS'];
       let maxEmployees: number | null = null;
       try {
         if (c.tags && c.tags.startsWith('{')) {
@@ -104,13 +104,23 @@ export async function GET(req: NextRequest) {
           if (parsed.companyType) companyType = parsed.companyType;
           if (parsed.remarks) remarks = parsed.remarks;
           if ((!c.assignedModules || c.assignedModules.length === 0) && Array.isArray(parsed.assignedModules)) {
-            assignedModules = parsed.assignedModules;
+            rawModules = parsed.assignedModules;
           }
           if (parsed.maxEmployees !== undefined && parsed.maxEmployees !== null && Number(parsed.maxEmployees) > 0) {
             maxEmployees = Number(parsed.maxEmployees);
           }
         }
       } catch (e) {}
+
+      // Strictly allow only CMS and HRM, mapping legacy EMS -> CMS and filtering out any others
+      const cleanModules = Array.from(
+        new Set(
+          rawModules
+            .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+            .filter((m: string) => ['CMS', 'HRM'].includes(m))
+        )
+      );
+      const assignedModules = cleanModules.length > 0 ? cleanModules : ['CMS'];
 
       const planKey = (c.subscriptionPlan || 'STANDARD').toUpperCase();
       const defaultMax = (SAAS_PLANS[planKey] || SAAS_PLANS.STANDARD).maxEmployees;
@@ -161,7 +171,7 @@ export async function POST(req: NextRequest) {
       companyType = 'Private Limited',
       remarks,
       status = 'ACTIVE',
-      assignedModules = ['EMS'],
+      assignedModules = ['CMS'],
       subscriptionPlan = 'STANDARD',
       maxEmployees,
       canBlockEmployees = false,
@@ -274,9 +284,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const cleanModules = Array.isArray(assignedModules) && assignedModules.length > 0
-      ? assignedModules.filter((m: string) => ['EMS', 'CRM', 'HRM'].includes(m.toUpperCase()))
-      : ['EMS'];
+    const cleanModules = Array.from(
+      new Set(
+        (Array.isArray(assignedModules) && assignedModules.length > 0 ? assignedModules : ['CMS'])
+          .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+          .filter((m: string) => ['CMS', 'HRM'].includes(m))
+      )
+    );
+    const finalModules = cleanModules.length > 0 ? cleanModules : ['CMS'];
 
     const newClient = await prisma.client.create({
       data: {
@@ -292,7 +307,7 @@ export async function POST(req: NextRequest) {
         gst: finalGst || null,
         remarks: remarks ? remarks.trim() : null,
         status: status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
-        assignedModules: cleanModules.length > 0 ? cleanModules : ['EMS'],
+        assignedModules: finalModules,
         subscriptionPlan: subscriptionPlan || 'STANDARD',
         subscriptionStatus: 'ACTIVE',
         canBlockEmployees: !!canBlockEmployees,
@@ -305,7 +320,7 @@ export async function POST(req: NextRequest) {
           aadharNumber: aadharNumber ? aadharNumber.trim() : '',
           companyType,
           remarks,
-          assignedModules: cleanModules,
+          assignedModules: finalModules,
           maxEmployees: maxEmployees !== undefined && maxEmployees !== null && maxEmployees !== '' ? Number(maxEmployees) : undefined,
         }),
         // Backwards compatibility sync

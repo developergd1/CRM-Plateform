@@ -35,7 +35,7 @@ input.text-white:-webkit-autofill:active {
   caret-color: #ffffff !important;
 }
 
-/* Light theme inputs (Modals, CRM forms) */
+/* Light theme inputs (Modals, forms) */
 input.text-slate-900:-webkit-autofill,
 input.text-slate-900:-webkit-autofill:hover, 
 input.text-slate-900:-webkit-autofill:focus, 
@@ -246,7 +246,8 @@ tr.interactive-row-hover:hover > td:first-child {
 
 .title-interactive-hover {
   transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 0.5rem;
   cursor: pointer !important;
@@ -328,53 +329,6 @@ tr.interactive-row-hover:hover > td:first-child {
   background: rgba(45, 212, 191, 0.08) !important;
 }
 
-/* Enhanced CRM KPI Box Highlight */
-.crm-kpi-box {
-  background: #ffffff;
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  position: relative;
-  cursor: pointer;
-  border-radius: 1rem;
-}
-
-.crm-kpi-box:hover {
-  transform: translateY(-3px);
-  border-color: rgba(14, 131, 136, 0.55) !important;
-  box-shadow: 0 14px 28px -10px rgba(14, 131, 136, 0.22), 0 4px 12px -3px rgba(15, 23, 42, 0.06);
-}
-
-.crm-kpi-box .kpi-icon-container {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s;
-}
-
-.crm-kpi-box:hover .kpi-icon-container {
-  transform: scale(1.1) rotate(4deg);
-  box-shadow: 0 6px 16px -4px rgba(14, 131, 136, 0.25);
-}
-
-.crm-kpi-box .kpi-action-link {
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.crm-kpi-box:hover .kpi-action-link {
-  color: #0e8388 !important;
-  transform: translateX(2px);
-}
-
-/* Filter pill interactive hover */
-.crm-filter-pill {
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  cursor: pointer;
-}
-
-.crm-filter-pill:hover:not(.active-pill) {
-  transform: translateY(-1.5px);
-  border-color: rgba(14, 131, 136, 0.45) !important;
-  background-color: #f0fdfa !important;
-  color: #0e8388 !important;
-  box-shadow: 0 4px 12px -3px rgba(14, 131, 136, 0.2);
-}
 
 /* Interactive text hover & cursor rules */
 .hover-highlight-text {
@@ -399,4 +353,67 @@ tr.interactive-row-hover:hover > td:first-child {
 /* Ensure all interactive buttons have pointer and smooth highlight */
 button, a, [role="button"] {
   cursor: pointer;
+}
+
+/* ============================================================================
+   SYSTEM-WIDE VISIBILITY, CONTRAST & RESPONSIVE READABILITY ENHANCEMENTS
+   ============================================================================ */
+
+/* Prevent horizontal page overflow on mobile/tablet */
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+/* Boost micro-typography readability so tiny labels & badges are crisp and legible */
+.text-\[9px\] {
+  font-size: 11px !important;
+  line-height: 1.35 !important;
+}
+
+.text-\[10px\] {
+  font-size: 11.5px !important;
+  line-height: 1.4 !important;
+}
+
+.text-\[11px\] {
+  font-size: 12.5px !important;
+  line-height: 1.45 !important;
+}
+
+.text-xs {
+  font-size: 0.8125rem !important;
+  line-height: 1.45 !important;
+}
+
+/* Strengthen muted slate text contrast on light surfaces for effortless reading */
+.text-slate-400 {
+  color: #64748b !important;
+}
+
+.text-slate-500 {
+  color: #475569 !important;
+}
+
+/* Keep dark-surface slate-400 readable on dark backgrounds */
+.bg-slate-900 .text-slate-400,
+.bg-slate-950 .text-slate-400,
+.glass-dark .text-slate-400 {
+  color: #cbd5e1 !important;
+}
+
+/* Crisp card borders and subtle elevation for better visual separation */
+.card-premium,
+.panel-premium {
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.06), 0 1px 3px -1px rgba(15, 23, 42, 0.04);
+}
+
+/* Responsive table wrapper fallback on narrow screens */
+@media (max-width: 768px) {
+  table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
 }

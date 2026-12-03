@@ -49,23 +49,14 @@ export const EmployeePayrollView: React.FC = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-teal-50 border border-teal-200 rounded-full text-xs font-bold text-growth-teal mb-2">
-            <CreditCard className="w-3.5 h-3.5" />
-            <span>PAYROLL & COMPENSATION HUB</span>
-          </div>
-          <h2 className="text-xl font-black text-slate-900">My Salary & Monthly Payslips</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            View finalized monthly compensation, salary structures, tax deductions, and download receipts.
-          </p>
-        </div>
+        <h2 className="text-2xl font-black text-slate-900">My Salary & Monthly Payslips</h2>
 
         <button
           onClick={fetchPayslips}
           disabled={loading}
-          className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-sm self-start md:self-auto cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-sm font-bold transition-all shadow-sm self-start md:self-auto cursor-pointer"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
           <span>Refresh</span>
         </button>
       </div>
@@ -84,10 +75,10 @@ export const EmployeePayrollView: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
           {/* Payslip History List */}
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <h3 className="font-black text-sm text-slate-900">Salary Slip Archive</h3>
+          <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4 flex flex-col">
+            <h3 className="font-black text-base text-slate-900">Salary Slip Archive</h3>
             <div className="space-y-2">
               {payslips.map((slip) => {
                 const isSelected = selectedSlip?.id === slip.id;

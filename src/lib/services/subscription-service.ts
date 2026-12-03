@@ -196,8 +196,8 @@ export async function canAccessModule(
     };
   }
 
-  const normalizedMod = moduleName.toUpperCase();
-  const assigned = (client.assignedModules || []).map((m) => m.toUpperCase());
+  const normalizedMod = moduleName.toUpperCase() === 'EMS' ? 'CMS' : moduleName.toUpperCase();
+  const assigned = (client.assignedModules || []).map((m) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()));
 
   if (!assigned.includes(normalizedMod) && !assigned.includes('ALL')) {
     return {

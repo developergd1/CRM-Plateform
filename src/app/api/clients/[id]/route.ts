@@ -96,7 +96,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     let aadharNumber = '';
     let companyType = client.companyType || 'Private Limited';
     let remarks = client.remarks || '';
-    let assignedModules = Array.isArray(client.assignedModules) && client.assignedModules.length > 0 ? client.assignedModules : ['EMS'];
+    let rawModules = Array.isArray(client.assignedModules) && client.assignedModules.length > 0 ? client.assignedModules : ['CMS'];
     let maxEmployees: number | null = null;
     try {
       if (client.tags && client.tags.startsWith('{')) {
@@ -107,13 +107,22 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         if (parsed.companyType) companyType = parsed.companyType;
         if (parsed.remarks) remarks = parsed.remarks;
         if ((!client.assignedModules || client.assignedModules.length === 0) && Array.isArray(parsed.assignedModules)) {
-          assignedModules = parsed.assignedModules;
+          rawModules = parsed.assignedModules;
         }
         if (parsed.maxEmployees !== undefined && parsed.maxEmployees !== null && Number(parsed.maxEmployees) > 0) {
           maxEmployees = Number(parsed.maxEmployees);
         }
       }
     } catch (e) {}
+
+    const cleanModules = Array.from(
+      new Set(
+        rawModules
+          .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+          .filter((m: string) => ['CMS', 'HRM'].includes(m))
+      )
+    );
+    const assignedModules = cleanModules.length > 0 ? cleanModules : ['CMS'];
 
     const planKey = (client.subscriptionPlan || 'STANDARD').toUpperCase();
     const defaultMax = (SAAS_PLANS[planKey] || SAAS_PLANS.STANDARD).maxEmployees;
@@ -294,7 +303,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         ...(resolvedGst !== undefined ? { gst: resolvedGst } : {}),
         ...(remarks !== undefined ? { remarks: remarks ? remarks.trim() : null } : {}),
         ...(assignedModules !== undefined && Array.isArray(assignedModules)
-          ? { assignedModules: assignedModules.filter((m: string) => ['EMS', 'HRM'].includes(m.toUpperCase())) }
+          ? {
+              assignedModules: Array.from(
+                new Set(
+                  assignedModules
+                    .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+                    .filter((m: string) => ['CMS', 'HRM'].includes(m))
+                )
+              ),
+            }
           : {}),
         ...(subscriptionPlan !== undefined ? { subscriptionPlan } : {}),
         ...(subscriptionStatus !== undefined ? { subscriptionStatus } : {}),

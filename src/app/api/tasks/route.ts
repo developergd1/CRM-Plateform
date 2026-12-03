@@ -102,8 +102,6 @@ export async function POST(req: NextRequest) {
       expectedDeliverable,
       assignedToId,
       clientId: requestedClientId,
-      leadId,
-      dealId,
     } = body;
 
     if (!title || !title.trim() || !assignedToId) {

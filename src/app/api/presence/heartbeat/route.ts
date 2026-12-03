@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
     const userAgent = req.headers.get('user-agent') || 'Browser';
 
-    // Format readable page identifier e.g. "CRM Dashboard - Leads View (/portal)"
+    // Format readable page identifier e.g. "CMS Dashboard - Clients View (/growthIndia)"
     const readablePage = [
       currentTab ? currentTab.toUpperCase() : '',
       pageTitle || '',

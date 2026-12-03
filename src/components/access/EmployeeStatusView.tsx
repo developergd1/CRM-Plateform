@@ -199,7 +199,7 @@ export const EmployeeStatusView: React.FC = () => {
         <div className="space-y-1">
           <div className="font-extrabold">Enterprise Distinction: Employment vs. Account Status</div>
           <p className="text-sky-800 leading-relaxed font-medium">
-            Locking an account revokes CRM and mobile app authentication without terminating the employee&apos;s contractual record. Conversely, placing an employee on notice or probation preserves their attendance records and payroll lineage.
+            Locking an account revokes portal and mobile app authentication without terminating the employee&apos;s contractual record. Conversely, placing an employee on notice or probation preserves their attendance records and payroll lineage.
           </p>
         </div>
       </div>

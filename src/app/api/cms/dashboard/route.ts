@@ -80,14 +80,21 @@ export async function GET(req: NextRequest) {
     });
 
     // 5. Module Distribution Computation
-    let emsCount = 0;
+    let cmsCount = 0;
     let hrmCount = 0;
 
     for (const c of allClientsWithCounts) {
-      const modules: string[] = Array.isArray(c.assignedModules) && c.assignedModules.length > 0
+      const raw = Array.isArray(c.assignedModules) && c.assignedModules.length > 0
         ? c.assignedModules
-        : ['EMS'];
-      if (modules.includes('EMS')) emsCount++;
+        : ['CMS'];
+      const modules = Array.from(
+        new Set(
+          raw
+            .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+            .filter((m: string) => ['CMS', 'HRM'].includes(m))
+        )
+      );
+      if (modules.includes('CMS') || modules.length === 0) cmsCount++;
       if (modules.includes('HRM')) hrmCount++;
     }
 
@@ -123,7 +130,8 @@ export async function GET(req: NextRequest) {
           blockedEmployees,
         },
         moduleDistribution: {
-          EMS: emsCount,
+          CMS: cmsCount,
+          EMS: cmsCount,
           HRM: hrmCount,
           totalSubscribedClients: allClientsWithCounts.length,
         },
@@ -135,7 +143,13 @@ export async function GET(req: NextRequest) {
           status: c.status,
           industry: c.industry || 'General',
           employeeCount: c._count.employees,
-          assignedModules: Array.isArray(c.assignedModules) && c.assignedModules.length > 0 ? c.assignedModules : ['EMS'],
+          assignedModules: Array.from(
+            new Set(
+              (Array.isArray(c.assignedModules) && c.assignedModules.length > 0 ? c.assignedModules : ['CMS'])
+                .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+                .filter((m: string) => ['CMS', 'HRM'].includes(m))
+            )
+          ),
         })),
         recentActivity: recentAuditLogs,
       },

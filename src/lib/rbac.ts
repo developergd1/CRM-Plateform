@@ -36,82 +36,7 @@ export function canViewAuditLogs(role?: string): boolean {
   return isAdmin(role);
 }
 
-// CRM Action-based Permissions
-export const CRM_PERMISSIONS = {
-  VIEW_CRM: 'crm:view',
-  LEADS_VIEW: 'crm:leads:view',
-  LEADS_CREATE: 'crm:leads:create',
-  LEADS_EDIT: 'crm:leads:edit',
-  LEADS_ASSIGN: 'crm:leads:assign',
-  LEADS_EXPORT: 'crm:leads:export',
-  LEADS_CONVERT: 'crm:leads:convert',
-  ACCOUNTS_VIEW: 'crm:accounts:view',
-  ACCOUNTS_CREATE: 'crm:accounts:create',
-  ACCOUNTS_EDIT: 'crm:accounts:edit',
-  ACCOUNTS_MANAGE: 'crm:accounts:manage',
-  CONTACTS_VIEW: 'crm:contacts:view',
-  CONTACTS_MANAGE: 'crm:contacts:manage',
-  DEALS_VIEW: 'crm:deals:view',
-  DEALS_CREATE: 'crm:deals:create',
-  DEALS_EDIT: 'crm:deals:edit',
-  DEALS_CLOSE: 'crm:deals:close',
-  DEALS_APPROVE: 'crm:deals:approve',
-  QUOTES_VIEW: 'crm:quotes:view',
-  QUOTES_CREATE: 'crm:quotes:create',
-  QUOTES_EDIT: 'crm:quotes:edit',
-  QUOTES_APPROVE: 'crm:quotes:approve',
-  CONTRACTS_VIEW: 'crm:contracts:view',
-  CONTRACTS_CREATE: 'crm:contracts:create',
-  CONTRACTS_EDIT: 'crm:contracts:edit',
-  CONTRACTS_RENEW: 'crm:contracts:renew',
-  ACTIVITIES_VIEW: 'crm:activities:view',
-  ACTIVITIES_MANAGE: 'crm:activities:manage',
-  REPORTS_VIEW: 'crm:reports:view',
-  REPORTS_EXPORT: 'crm:reports:export',
-  WORKFLOWS_MANAGE: 'crm:workflows:manage',
-  SETTINGS_MANAGE: 'crm:settings:manage',
-} as const;
-
-export function canAccessCRM(role?: string): boolean {
-  return isAdmin(role) || role === 'MANAGER_TL' || role === 'EMPLOYEE' || role === 'CLIENT';
-}
-
-export function canManageCRM(role?: string): boolean {
-  return isAdmin(role) || role === 'MANAGER_TL';
-}
-
-export function canConvertLeads(role?: string): boolean {
-  return isAdmin(role) || role === 'MANAGER_TL';
-}
-
-export function canApproveQuotes(role?: string): boolean {
-  return isAdmin(role) || role === 'MANAGER_TL';
-}
-
-export function canManageContracts(role?: string): boolean {
-  return isAdmin(role) || role === 'MANAGER_TL';
-}
-
-export function canExportCRMData(role?: string): boolean {
-  return isAdmin(role) || role === 'MANAGER_TL';
-}
-
-export function canImportCRMData(role?: string): boolean {
-  return isAdmin(role);
-}
-
-export function canDeleteCRMRecord(role?: string): boolean {
-  return isAdmin(role);
-}
-
 export type ResourceScope = 'GLOBAL' | 'TEAM' | 'OWN' | 'CLIENT';
-
-export function getCrmResourceScope(role?: string): ResourceScope {
-  if (isAdmin(role)) return 'GLOBAL';
-  if (role === 'MANAGER_TL') return 'TEAM';
-  if (role === 'CLIENT') return 'CLIENT';
-  return 'OWN';
-}
 
 // HRM & Payroll Action-based Permissions
 export const HRM_PERMISSIONS = {
@@ -281,11 +206,11 @@ export function hasAdminPermission(
 }
 
 /**
- * Checks if an administrator can access an entire Platform profile (CMS, HRM, CRM).
+ * Checks if an administrator can access an entire Platform profile (CMS, HRM).
  */
 export function canAdminAccessPlatform(
   user: AdminDelegatedUser,
-  platform: 'CMS' | 'HRM' | 'CRM' | 'GATEWAY' | 'EMS' | string
+  platform: 'CMS' | 'HRM' | 'GATEWAY' | 'EMS' | string
 ): boolean {
   if (!user) return false;
   if (!isAdmin(user.role)) return false;
@@ -309,10 +234,6 @@ export function canAdminAccessPlatform(
       p.startsWith('hrm-') ||
       ['attendance', 'leave', 'employees', 'shifts'].includes(p)
     );
-  }
-
-  if (platform === 'CRM') {
-    return perms.some(p => p.startsWith('crm') || p.includes('crm') || p === 'CRM');
   }
 
   return false;

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { TimePicker12, formatTo12Hour, formatClockTime } from '@/components/common/TimePicker12';
 import { clientCache } from '@/lib/client-cache';
+import { exportAttendanceToExcel } from '@/lib/excel-export';
 
 export interface AdminAttendanceViewProps {
   initialTab?: 'workforce' | 'logs' | 'policy';
@@ -228,35 +229,32 @@ export const AdminAttendanceView: React.FC<AdminAttendanceViewProps> = ({
     }
   };
 
-  const exportCSV = () => {
-    if (!historyData?.records || historyData.records.length === 0) {
+  const exportExcel = () => {
+    const source = historyData?.records || [];
+    if (source.length === 0) {
       alert('No records available to export.');
       return;
     }
 
-    const headers = ['Date', 'Client', 'Employee ID', 'Name', 'Designation', 'Check In', 'Check Out', 'Net Work (m)', 'Breaks (m)', 'Status', 'Overtime (m)'];
-    const rows = historyData.records.map((r: any) => [
-      r.date,
-      `"${r.employee?.client?.companyName || 'Internal'}"`,
-      r.employee?.employeeId || '',
-      `"${r.employee?.fullName || ''}"`,
-      `"${r.employee?.designation || ''}"`,
-      r.checkInTime ? formatClockTime(r.checkInTime) : '',
-      r.checkOutTime ? formatClockTime(r.checkOutTime) : '',
-      r.totalWorkMinutes || 0,
-      r.totalBreakMinutes || 0,
-      r.status,
-      r.overtimeMinutes || 0,
-    ]);
+    const excelRows = source.map((r: any) => ({
+      Date: r.date,
+      Client: r.employee?.client?.companyName || 'Internal',
+      EmployeeId: r.employee?.employeeId || '',
+      EmployeeName: r.employee?.fullName || '',
+      Designation: r.employee?.designation || '',
+      CheckIn: r.checkInTime ? formatClockTime(r.checkInTime) : '—',
+      CheckOut: r.checkOutTime ? formatClockTime(r.checkOutTime) : '—',
+      WorkHours: r.totalWorkMinutes > 0 ? `${Math.floor(r.totalWorkMinutes / 60)}h ${r.totalWorkMinutes % 60}m` : '0h 0m',
+      Breaks: `${r.totalBreakMinutes || 0}m`,
+      Status: r.status,
+      Overtime: r.overtimeMinutes > 0 ? `+${r.overtimeMinutes}m` : '0m',
+    }));
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e: string[]) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Admin_Attendance_Report_${selectedMonth}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportAttendanceToExcel(
+      excelRows,
+      `Admin_Attendance_Report_${selectedMonth}.xlsx`,
+      'Admin Attendance'
+    );
   };
 
   const workforce = (workforceData?.workforce || []).filter(
@@ -605,11 +603,11 @@ export const AdminAttendanceView: React.FC<AdminAttendanceViewProps> = ({
             </div>
 
             <button
-              onClick={exportCSV}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-growth-navy hover:bg-slate-800 text-white text-xs font-bold transition shadow-sm"
+              onClick={exportExcel}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-growth-teal" />
-              <span>Export CSV (Payroll Log)</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Excel</span>
             </button>
           </div>
 

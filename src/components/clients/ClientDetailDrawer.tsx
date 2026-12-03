@@ -162,7 +162,13 @@ export const ClientDetailDrawer: React.FC<DrawerProps> = ({ clientId, onClose, o
                 <div className="border-l border-slate-200 pl-6">
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">Active Modules</span>
                   <span className="font-bold text-emerald-700 text-xs">
-                    {(client.assignedModules || ['CMS', 'HRM']).join(', ')}
+                    {Array.from(
+                      new Set(
+                        (client.assignedModules || ['CMS'])
+                          .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+                          .filter((m: string) => ['CMS', 'HRM'].includes(m))
+                      )
+                    ).join(', ') || 'CMS'}
                   </span>
                 </div>
               </div>

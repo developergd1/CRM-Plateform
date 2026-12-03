@@ -286,6 +286,7 @@ export async function POST(req: NextRequest) {
         step: draftStep,
         data: { ...data, targetClientId },
         createdBy: user.fullName,
+        createdById: user.id,
         updatedAt: new Date().toISOString(),
       };
 

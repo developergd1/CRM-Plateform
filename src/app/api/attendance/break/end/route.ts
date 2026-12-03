@@ -42,36 +42,38 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     const duration = Math.max(1, Math.round((now.getTime() - new Date(openBreak.breakStartTime).getTime()) / 60000));
 
-    const updatedBreak = await prisma.attendanceBreak.update({
-      where: { id: openBreak.id },
-      data: {
-        breakEndTime: now,
-        durationMinutes: duration,
-      },
-    });
+    // Compute totalBreakMinutes in memory without extra DB round-trip
+    const totalBreakMinutes = attendance.breaks.reduce(
+      (acc, curr) => acc + (curr.id === openBreak.id ? duration : (curr.durationMinutes || 0)),
+      0
+    );
 
-    // Update attendance totalBreakMinutes
-    const allBreaks = await prisma.attendanceBreak.findMany({
-      where: { attendanceId: attendance.id },
-    });
-    const totalBreakMinutes = allBreaks.reduce((acc, curr) => acc + curr.durationMinutes, 0);
+    const [updatedBreak] = await Promise.all([
+      prisma.attendanceBreak.update({
+        where: { id: openBreak.id },
+        data: {
+          breakEndTime: now,
+          durationMinutes: duration,
+        },
+      }),
+      prisma.attendance.update({
+        where: { id: attendance.id },
+        data: { totalBreakMinutes },
+      }),
+    ]);
 
-    await prisma.attendance.update({
-      where: { id: attendance.id },
-      data: { totalBreakMinutes },
-    });
-
-    // Activity log in active session
-    const activeSession = await getEmployeeActiveSession(employee.id);
-    if (activeSession) {
-      await recordActivityEvent({
-        sessionId: activeSession.sessionId,
-        employeeId: employee.id,
-        eventType: 'BREAK_END',
-        description: `Break ended (${openBreak.breakType}) after ${duration} minutes`,
-        metadata: { breakType: openBreak.breakType, durationMinutes: duration },
-      });
-    }
+    // Non-blocking activity log in active session
+    void getEmployeeActiveSession(employee.id).then((activeSession) => {
+      if (activeSession) {
+        return recordActivityEvent({
+          sessionId: activeSession.sessionId,
+          employeeId: employee.id,
+          eventType: 'BREAK_END',
+          description: `Break ended (${openBreak.breakType}) after ${duration} minutes`,
+          metadata: { breakType: openBreak.breakType, durationMinutes: duration },
+        });
+      }
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

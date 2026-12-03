@@ -42,7 +42,7 @@ export const CmsSelectedClientShell: React.FC<CmsSelectedClientShellProps> = ({
   const [activeTab, setActiveTab] = useState<string>(initialTab === 'workforce' ? 'ems' : initialTab);
 
   // Module configuration state
-  const [assignedModules, setAssignedModules] = useState<string[]>(['EMS']);
+  const [assignedModules, setAssignedModules] = useState<string[]>(['CMS']);
   const [savingModules, setSavingModules] = useState(false);
 
   // Subscription and employee quota state
@@ -68,11 +68,17 @@ export const CmsSelectedClientShell: React.FC<CmsSelectedClientShellProps> = ({
       const data = await res.json();
       if (data.success && data.client) {
         setClient(data.client);
-        setAssignedModules(
-          Array.isArray(data.client.assignedModules) && data.client.assignedModules.length > 0
-            ? data.client.assignedModules
-            : ['EMS']
+        const raw = Array.isArray(data.client.assignedModules) && data.client.assignedModules.length > 0
+          ? data.client.assignedModules
+          : ['CMS'];
+        const clean = Array.from(
+          new Set(
+            raw
+              .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+              .filter((m: string) => ['CMS', 'HRM'].includes(m))
+          )
         );
+        setAssignedModules(clean.length > 0 ? clean : ['CMS']);
         setSelectedPlan(data.client.subscriptionPlan || 'STANDARD');
         setMaxEmployees(data.client.maxEmployees || 100);
       } else {
@@ -660,34 +666,34 @@ export const CmsSelectedClientShell: React.FC<CmsSelectedClientShellProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* EMS Module */}
+            {/* CMS Module */}
             <div
               onClick={() => {
-                const exists = assignedModules.includes('EMS');
+                const exists = assignedModules.includes('CMS');
                 if (exists && assignedModules.length === 1) return;
                 setAssignedModules(
-                  exists ? assignedModules.filter((m) => m !== 'EMS') : [...assignedModules, 'EMS']
+                  exists ? assignedModules.filter((m) => m !== 'CMS') : [...assignedModules, 'CMS']
                 );
               }}
               className={`p-5 rounded-2xl border-2 cursor-pointer transition-all ${
-                assignedModules.includes('EMS')
+                assignedModules.includes('CMS')
                   ? 'border-[#0D9488] bg-[#0D9488]/5 shadow-xs'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-900">EMS</span>
+                <span className="text-xs font-black uppercase tracking-wider text-slate-900">CMS</span>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    assignedModules.includes('EMS')
+                    assignedModules.includes('CMS')
                       ? 'bg-[#0D9488] text-white'
                       : 'bg-slate-100 text-slate-500'
                   }`}
                 >
-                  {assignedModules.includes('EMS') ? 'ENABLED' : 'DISABLED'}
+                  {assignedModules.includes('CMS') ? 'ENABLED' : 'DISABLED'}
                 </span>
               </div>
-              <h3 className="text-xs font-bold text-slate-800">Employee Management System</h3>
+              <h3 className="text-xs font-bold text-slate-800">Client Management System</h3>
               <p className="text-[11px] text-slate-500 mt-1 leading-normal">
                 Workforce directory, attendance time clocking, leave quotas, project tasks, and document vault.
               </p>

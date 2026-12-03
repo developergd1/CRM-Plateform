@@ -24,17 +24,21 @@ export default function EmployeePage() {
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && !user) {
-      router.replace('/');
+    if (!loading) {
+      if (!user) {
+        router.replace('/');
+      } else if (user.role !== 'EMPLOYEE') {
+        router.replace(user.role === 'CLIENT' ? '/client' : '/growthIndia');
+      }
     }
   }, [user, loading, router]);
 
-  if (!loading && !user) {
+  if (!loading && (!user || user.role !== 'EMPLOYEE')) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center space-y-4">
         <GrowthIndiaLogo size="lg" />
         <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-200 border-t-teal-600" />
-        <p className="text-xs text-slate-500 font-medium">Redirecting to login...</p>
+        <p className="text-xs text-slate-500 font-medium">Redirecting to your authorized portal...</p>
       </div>
     );
   }

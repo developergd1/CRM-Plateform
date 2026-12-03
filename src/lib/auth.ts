@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import { prisma, isValidObjectId } from './prisma';
 import { AuthUser } from '@/types';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'growth-india-crm-secret-2026';
+const JWT_SECRET = process.env.JWT_SECRET || 'growth-india-secret-2026';
 export const AUTH_COOKIE_NAME = 'growth_session_token';
 
 export interface TokenPayload {
@@ -164,7 +164,7 @@ export async function getSessionUser(req?: NextRequest): Promise<AuthUser | null
           roleDisplayName: user.isDelegated ? 'Shared Team Member' : 'Corporate Client',
           clientId: clientProfile.clientId,
           companyName: clientProfile.companyName,
-          assignedModules: (clientProfile as any).assignedModules || ['EMS'],
+          assignedModules: (clientProfile as any).assignedModules || ['CMS'],
           canBlockEmployees: user.isDelegated
             ? delegatedPerms.includes('canBlockEmployees')
             : clientProfile.canBlockEmployees,

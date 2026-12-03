@@ -54,17 +54,18 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Activity log in active session
-    const activeSession = await getEmployeeActiveSession(employee.id);
-    if (activeSession) {
-      await recordActivityEvent({
-        sessionId: activeSession.sessionId,
-        employeeId: employee.id,
-        eventType: 'BREAK_START',
-        description: `Break started (${breakType})`,
-        metadata: { breakType, breakId: newBreak.id },
-      });
-    }
+    // Non-blocking activity log in active session
+    void getEmployeeActiveSession(employee.id).then((activeSession) => {
+      if (activeSession) {
+        return recordActivityEvent({
+          sessionId: activeSession.sessionId,
+          employeeId: employee.id,
+          eventType: 'BREAK_START',
+          description: `Break started (${breakType})`,
+          metadata: { breakType, breakId: newBreak.id },
+        });
+      }
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

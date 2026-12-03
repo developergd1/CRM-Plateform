@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, Check, CheckCheck, Clock, ExternalLink, X, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 
 export interface NotificationItem {
   id: string;
@@ -27,6 +28,34 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
   const [loading, setLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const { user } = useAuth();
+
+  const getSafeActionUrl = (rawUrl?: string | null, entityType?: string): string | null => {
+    if (!rawUrl) return null;
+    if (user?.role === 'EMPLOYEE') {
+      if (
+        rawUrl.startsWith('/client') ||
+        rawUrl.startsWith('/growthIndia') ||
+        rawUrl.startsWith('/workforce') ||
+        rawUrl.startsWith('/tasks')
+      ) {
+        if (entityType === 'TASK') return '/employee?tab=tasks';
+        if (entityType === 'LEAVE') return '/employee?tab=leave';
+        if (entityType === 'ATTENDANCE') return '/employee?tab=attendance';
+        return '/employee';
+      }
+      if (rawUrl.includes('work-regularization')) return '/employee?tab=attendance';
+    } else if (user?.role === 'CLIENT') {
+      if (!rawUrl.startsWith('/client')) {
+        if (entityType === 'TASK') return '/client?tab=tasks';
+        if (entityType === 'LEAVE') return '/client?tab=leave';
+        if (entityType === 'ATTENDANCE' || entityType === 'REGULARIZATION') return '/client?tab=attendance';
+        if (entityType === 'EMPLOYEE') return '/client?tab=employees';
+        return '/client';
+      }
+    }
+    return rawUrl;
+  };
 
   const fetchNotifications = async () => {
     try {
@@ -58,7 +87,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const markAsRead = async (id: string, actionUrl?: string | null) => {
+  const markAsRead = async (id: string, actionUrl?: string | null, entityType?: string) => {
     try {
       await fetch('/api/notifications', {
         method: 'PATCH',
@@ -69,9 +98,14 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
         prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
-      if (actionUrl) {
+      const safeUrl = getSafeActionUrl(actionUrl, entityType);
+      if (safeUrl) {
         setIsOpen(false);
-        router.push(actionUrl);
+        if (typeof window !== 'undefined' && safeUrl.startsWith('/client') && window.location.pathname.startsWith('/client')) {
+          window.dispatchEvent(new CustomEvent('portal-navigate', { detail: { url: safeUrl } }));
+        } else {
+          router.push(safeUrl);
+        }
       }
     } catch (e) {
       // silent
@@ -118,17 +152,18 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+        <div className="absolute right-0 mt-2.5 w-[340px] sm:w-[420px] bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
           {/* Header */}
-          <div className="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black text-slate-800 uppercase tracking-wider">Notifications</span>
+          <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div className="flex items-center gap-2.5">
+              <Bell className="w-4 h-4 text-teal-600" />
+              <span className="text-sm font-black text-slate-900 tracking-tight">Notifications</span>
               {unreadCount > 0 ? (
-                <span className="text-[10px] font-bold bg-rose-50 text-rose-600 px-2 py-0.5 rounded-full border border-rose-200">
+                <span className="text-xs font-bold bg-teal-50 text-teal-700 px-2.5 py-0.5 rounded-full border border-teal-200">
                   {unreadCount} new
                 </span>
               ) : (
-                <span className="text-[10px] font-medium text-slate-500">
+                <span className="text-xs font-medium text-slate-500">
                   All caught up
                 </span>
               )}
@@ -136,8 +171,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
 
             {unreadCount > 0 && (
               <button
+                type="button"
                 onClick={markAllAsRead}
-                className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 transition-colors flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-teal-700 hover:text-teal-800 hover:bg-teal-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 <span>Mark all read</span>
@@ -146,46 +182,53 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
           </div>
 
           {/* List */}
-          <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-[420px] overflow-y-auto divide-y divide-slate-100">
             {notifications.length === 0 ? (
-              <div className="p-8 text-center text-slate-400">
-                <Bell className="w-8 h-8 mx-auto mb-2 opacity-30 text-slate-400" />
-                <p className="text-xs font-semibold text-slate-600">No notifications yet</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Real-time alerts for tasks, leaves, and approvals appear here.</p>
+              <div className="p-10 text-center text-slate-400">
+                <Bell className="w-9 h-9 mx-auto mb-2.5 opacity-30 text-slate-400" />
+                <p className="text-sm font-bold text-slate-700">No notifications yet</p>
+                <p className="text-xs text-slate-500 mt-1">Your personal alerts for tasks, leaves, and approvals appear here.</p>
               </div>
             ) : (
               notifications.map((n) => (
                 <div
                   key={n.id}
-                  onClick={() => markAsRead(n.id, n.actionUrl)}
-                  className={`p-3.5 transition-colors cursor-pointer flex gap-3 items-start ${
+                  onClick={() => markAsRead(n.id, n.actionUrl, n.entityType)}
+                  className={`px-4 py-3.5 transition-colors cursor-pointer flex gap-3 items-start ${
                     n.isRead
                       ? 'bg-white hover:bg-slate-50 text-slate-600'
-                      : 'bg-rose-50/40 hover:bg-rose-50/70 text-slate-800'
+                      : 'bg-teal-50/40 hover:bg-teal-50/70 text-slate-900'
                   }`}
                 >
                   <div
-                    className={`w-2 h-2 mt-1.5 rounded-full shrink-0 ${
-                      n.isRead ? 'bg-transparent' : 'bg-rose-500 ring-4 ring-rose-100'
+                    className={`w-2.5 h-2.5 mt-1.5 rounded-full shrink-0 ${
+                      n.isRead ? 'bg-slate-200' : 'bg-teal-600 ring-4 ring-teal-100'
                     }`}
                   />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-xs font-bold truncate ${n.isRead ? 'text-slate-700' : 'text-slate-900 font-extrabold'}`}>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`text-sm leading-snug ${n.isRead ? 'font-semibold text-slate-800' : 'font-extrabold text-slate-900'}`}>
                         {n.title}
                       </span>
-                      <span className="text-[10px] text-slate-400 shrink-0 font-medium" suppressHydrationWarning>
+                      <span className="text-xs text-slate-500 shrink-0 font-mono" suppressHydrationWarning>
                         {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
-                    <p className={`text-[11px] mt-0.5 line-clamp-2 leading-relaxed ${n.isRead ? 'text-slate-500' : 'text-slate-700'}`}>
+                    <p className={`text-xs leading-relaxed break-words ${n.isRead ? 'text-slate-500' : 'text-slate-700'}`}>
                       {n.message}
                     </p>
-                    {n.actionUrl && (
-                      <span className="inline-flex items-center gap-1 text-[10px] text-rose-600 hover:text-rose-700 font-bold mt-1">
-                        View details <ExternalLink className="w-2.5 h-2.5" />
-                      </span>
-                    )}
+                    <div className="flex items-center justify-between pt-0.5">
+                      {n.category && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                          {n.category}
+                        </span>
+                      )}
+                      {n.actionUrl && (
+                        <span className="inline-flex items-center gap-1 text-xs text-teal-700 hover:text-teal-800 font-bold">
+                          View details <ExternalLink className="w-3 h-3" />
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))
