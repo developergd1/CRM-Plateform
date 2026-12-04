@@ -178,12 +178,15 @@ export async function createHrRequest(
   return request;
 }
 
-export async function getHrRequests(filters?: { employeeId?: string; status?: string }) {
+export async function getHrRequests(filters?: { employeeId?: string; status?: string; tenantClientId?: string | null }) {
   const where: any = {};
   if (filters?.employeeId) {
     where.employeeId = await resolveEmployeeObjectId(filters.employeeId) || filters.employeeId;
   }
   if (filters?.status) where.status = filters.status;
+  if (filters?.tenantClientId) {
+    where.employee = { clientId: filters.tenantClientId };
+  }
 
   return prisma.hrRequest.findMany({
     where,

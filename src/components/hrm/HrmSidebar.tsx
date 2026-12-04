@@ -36,7 +36,6 @@ export const HrmSidebar: React.FC<HrmSidebarProps> = ({
     { id: 'hrm-attendance', label: 'Attendance', icon: Clock },
     { id: 'hrm-leave', label: 'Leave', icon: Coffee },
     { id: 'hrm-payroll', label: 'Payroll & Compliance', icon: Banknote },
-    { id: 'hrm-performance', label: 'PMS & Performance', icon: Target },
     { id: 'hrm-reports', label: 'Reports', icon: BarChart3 },
     { id: 'hrm-configuration', label: 'Configuration', icon: Sliders },
     { id: 'hrm-shifts', label: 'Shifts & Timesheets', icon: Calendar },

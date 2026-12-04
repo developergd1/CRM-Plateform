@@ -250,3 +250,20 @@ export async function buildTenantWhereClause(
 
   return {};
 }
+
+/**
+ * Verifies that a target employee (by ObjectId or employeeId code) belongs to the given tenant clientDocId.
+ * Returns true if tenantClientId is null/undefined (global admin), otherwise checks strict clientId match.
+ */
+export async function assertEmployeeInTenant(
+  employeeIdOrCode: string,
+  tenantClientId?: string | null
+): Promise<boolean> {
+  if (!tenantClientId) return true;
+  if (!employeeIdOrCode) return false;
+  const emp = await prisma.employee.findFirst({
+    where: getEmployeeLookup(employeeIdOrCode),
+    select: { clientId: true },
+  });
+  return Boolean(emp && emp.clientId === tenantClientId);
+}

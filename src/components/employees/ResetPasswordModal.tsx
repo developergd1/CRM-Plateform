@@ -106,16 +106,16 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden text-slate-900 my-auto flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden text-slate-900 my-auto flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="p-5 sm:p-6 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
+        <div className="p-5 sm:p-6 bg-white border-b border-slate-200 text-slate-900 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center font-bold shadow-xs">
               <KeyRound className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 tracking-tight">Assign / Reset Password</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <h2 className="text-lg font-bold text-slate-900 tracking-tight">Assign / Reset Password</h2>
+              <p className="text-xs text-slate-600 mt-0.5">
                 {employee.fullName} • <span className="font-mono text-teal-700 font-bold">{employee.employeeId}</span>
               </p>
             </div>
@@ -123,14 +123,14 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+            className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {errorMsg && (
-          <div className="bg-rose-50 p-3 text-rose-700 text-xs font-semibold px-6 border-b border-rose-200 shrink-0">
+          <div className="bg-rose-50 p-3.5 text-rose-700 text-sm font-semibold px-6 border-b border-rose-200 shrink-0">
             {errorMsg}
           </div>
         )}
@@ -139,21 +139,21 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
           <div
             ref={scrollRef}
             tabIndex={0}
-            className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 text-xs focus:outline-none focus:ring-1 focus:ring-inset focus:ring-slate-100"
+            className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 text-sm focus:outline-none focus:ring-1 focus:ring-inset focus:ring-slate-100"
           >
           {/* Employee Identifier Reference */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
-            <div className="text-[11px] font-bold text-slate-500">Employee Login Identifiers:</div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">Employee Login Identifiers:</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div>
-                <span className="text-slate-400 block text-[10px]">Email ID:</span>
-                <span className="font-bold text-slate-800 break-all">
+                <span className="text-slate-500 block text-xs font-medium">Email ID:</span>
+                <span className="font-bold text-slate-900 break-all">
                   {employee.personalEmail || employee.user?.email || 'N/A'}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px]">Mobile ID:</span>
-                <span className="font-bold text-slate-800">
+                <span className="text-slate-500 block text-xs font-medium">Mobile ID:</span>
+                <span className="font-bold font-mono text-slate-900">
                   {employee.phone || 'N/A'}
                 </span>
               </div>
@@ -162,11 +162,11 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="font-bold text-slate-700">New Password *</label>
+              <label className="text-sm font-bold text-slate-800">New Password *</label>
               <button
                 type="button"
                 onClick={handleGenerateRandom}
-                className="text-[11px] font-bold text-growth-teal hover:text-teal-700 flex items-center gap-1 hover:underline"
+                className="text-xs font-bold text-growth-teal hover:text-teal-700 flex items-center gap-1 hover:underline cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Generate Password</span>
@@ -180,28 +180,28 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                 placeholder="Enter New Password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-growth-teal text-xs"
+                className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-slate-300/80 rounded-xl text-slate-900 font-medium placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-growth-teal text-sm"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
+            <p className="text-xs text-slate-600 mt-1.5">
               Minimum 4 characters. Employee can use this password to log in.
             </p>
           </div>
 
           </div>
 
-          <div className="p-4 sm:p-5 bg-white border-t border-slate-100 flex gap-3 shrink-0">
+          <div className="p-4 sm:p-5 bg-white border-t border-slate-200 flex gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all"
+              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold rounded-xl transition-all cursor-pointer"
             >
               Cancel
             </button>

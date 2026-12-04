@@ -81,19 +81,19 @@ export function canManageHRM(role?: string): boolean {
 }
 
 export function canApproveLeave(role?: string): boolean {
-  return isAdmin(role) || role === 'MANAGER_TL';
+  return isAdmin(role) || role === 'MANAGER_TL' || role === 'CLIENT';
 }
 
 export function canProcessPayroll(role?: string): boolean {
-  return isAdmin(role);
+  return isAdmin(role) || role === 'CLIENT';
 }
 
 export function canApprovePayroll(role?: string): boolean {
-  return role === 'ADMIN' || role === 'SUPER_ADMIN';
+  return role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'CLIENT';
 }
 
 export function canFinalizePayroll(role?: string): boolean {
-  return role === 'ADMIN' || role === 'SUPER_ADMIN';
+  return role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'CLIENT';
 }
 
 export function canManageSalaryStructure(role?: string): boolean {
@@ -101,7 +101,7 @@ export function canManageSalaryStructure(role?: string): boolean {
 }
 
 export function canConvertCandidate(role?: string): boolean {
-  return isAdmin(role);
+  return isAdmin(role) || role === 'CLIENT';
 }
 
 export function canViewEmployeePayslip(currentUserRole?: string, currentEmployeeId?: string, targetEmployeeId?: string): boolean {

@@ -96,7 +96,6 @@ export const Sidebar: React.FC = () => {
         { id: 'hrm-lifecycle', label: 'Staff Lifecycle & 360', icon: Users },
         { id: 'hrm-recruitment', label: 'Recruitment & ATS', icon: Briefcase },
         { id: 'hrm-payroll', label: 'Payroll & Compliance', icon: Banknote },
-        { id: 'hrm-performance', label: 'Performance & OKRs', icon: Target },
         { id: 'hrm-helpdesk', label: 'Employee Helpdesk', icon: LifeBuoy },
         { id: 'hrm-organization', label: 'Organization Setup', icon: Building2 },
         { id: 'hrm-workflows', label: 'Workflow Engine', icon: Sliders },

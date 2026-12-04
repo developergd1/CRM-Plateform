@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { ensureDefaultLeaveTypes } from '@/services/hrm/leave.service';
-import { ensureDefaultSalaryComponentsAndStructures } from '@/services/hrm/payroll.service';
+import { ensureDefaultSalaryComponentsAndStructures, createPayrollPeriod } from '@/services/hrm/payroll.service';
 import { ensureDefaultStatutoryRules } from '@/services/hrm/statutory.service';
 import { ensureDefaultPerformanceCycle } from '@/services/hrm/performance.service';
 
@@ -101,16 +101,50 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    // Payroll telemetry
-    const latestPeriod = await prisma.payrollPeriod.findFirst({
-      where: targetClientId ? { clientId: targetClientId } : {},
+    // Payroll telemetry (match client-owned or client-participating periods; auto-init current month if none exist)
+    const periodWhere: any = targetClientId
+      ? {
+          OR: [
+            { clientId: targetClientId },
+            { payrollRecords: { some: { employee: { clientId: targetClientId } } } },
+          ],
+        }
+      : {};
+
+    let latestPeriod: any = await prisma.payrollPeriod.findFirst({
+      where: periodWhere,
       orderBy: [{ year: 'desc' }, { month: 'desc' }],
       include: {
         _count: { select: { payrollRecords: true, exceptions: true } },
+        payrollRecords: targetClientId
+          ? { where: { employee: { clientId: targetClientId } } }
+          : false,
       },
     });
 
-    const pendingExceptionsCount = latestPeriod
+    if (!latestPeriod) {
+      const now = new Date();
+      latestPeriod = await createPayrollPeriod(
+        now.getMonth() + 1,
+        now.getFullYear(),
+        { id: user.id, fullName: user.fullName || 'System' },
+        targetClientId
+      );
+    }
+
+    const periodRecords = Array.isArray(latestPeriod.payrollRecords) ? latestPeriod.payrollRecords : null;
+    const scopedTotalEmployees = periodRecords ? periodRecords.length : (latestPeriod.totalEmployees || 0);
+    const scopedTotalGross = periodRecords
+      ? periodRecords.reduce((s: number, r: any) => s + (r.totalEarnings || 0), 0)
+      : (latestPeriod.totalGross || 0);
+    const scopedTotalDeductions = periodRecords
+      ? periodRecords.reduce((s: number, r: any) => s + (r.totalDeductions || 0), 0)
+      : (latestPeriod.totalDeductions || 0);
+    const scopedTotalNet = periodRecords
+      ? periodRecords.reduce((s: number, r: any) => s + (r.netPay || 0), 0)
+      : (latestPeriod.totalNet || 0);
+
+    const pendingExceptionsCount = latestPeriod?.id
       ? await prisma.payrollException.count({
           where: { periodId: latestPeriod.id, status: 'OPEN' },
         })
@@ -140,9 +174,10 @@ export async function GET(req: NextRequest) {
       },
       latestPayroll: latestPeriod ? {
         ...latestPeriod,
-        recordsCount: latestPeriod.totalEmployees,
-        totalGrossPay: latestPeriod.totalGross,
-        totalNetPay: latestPeriod.totalNet,
+        recordsCount: scopedTotalEmployees,
+        totalGrossPay: scopedTotalGross,
+        totalDeductions: scopedTotalDeductions,
+        totalNetPay: scopedTotalNet,
         pendingExceptions: pendingExceptionsCount,
       } : null,
       recentActivities: recentAuditLogs.map((l) => ({

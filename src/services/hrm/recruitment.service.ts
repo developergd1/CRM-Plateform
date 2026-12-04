@@ -14,6 +14,7 @@ export async function createJobRequisition(
   input: {
     title: string;
     departmentId?: string | null;
+    departmentName?: string | null;
     designation: string;
     headcount?: number;
     budgetMin?: number | null;
@@ -24,12 +25,27 @@ export async function createJobRequisition(
 ) {
   const reqNumber = await generateRequisitionNumber();
 
-  // Find or create default department if not provided
+  // Find or create department matching departmentName or fallback to default
   let deptId = input.departmentId;
+  if (!deptId && input.departmentName?.trim()) {
+    const cleanDept = input.departmentName.trim();
+    const matchedDept = await prisma.department.findFirst({
+      where: { name: { equals: cleanDept, mode: 'insensitive' } },
+    });
+    if (matchedDept) {
+      deptId = matchedDept.id;
+    } else {
+      const codePrefix = cleanDept.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase() || 'DEPT';
+      const createdDept = await prisma.department.create({
+        data: { name: cleanDept, code: `${codePrefix}-${Date.now().toString().slice(-4)}` },
+      });
+      deptId = createdDept.id;
+    }
+  }
   if (!deptId) {
     const defaultDept = await prisma.department.findFirst();
     deptId = defaultDept ? defaultDept.id : (await prisma.department.create({
-      data: { name: 'Engineering & Technology', code: 'ENG' },
+      data: { name: 'General', code: 'GEN' },
     })).id;
   }
 
@@ -83,35 +99,46 @@ export async function createJobOpening(
     location?: string;
     jobLocation?: string;
     openPositions?: number;
+    departmentName?: string | null;
+    employmentType?: string | null;
+    experienceLevel?: string | null;
+    salaryRange?: string | null;
     requisitionId?: string | null;
   },
   user: { id: string; fullName: string }
 ) {
   const jobCode = await generateJobCode();
 
-  // Ensure requisition exists
+  // Create a scoped requisition for this user/tenant so openPositions & ownership stay isolated
   let reqId = input.requisitionId;
   if (!reqId) {
-    const defaultReq = await prisma.jobRequisition.findFirst();
-    if (defaultReq) {
-      reqId = defaultReq.id;
-    } else {
-      const createdReq = await createJobRequisition(
-        { title: input.title, designation: input.title },
-        user
-      );
-      reqId = createdReq.id;
-    }
+    const createdReq = await createJobRequisition(
+      {
+        title: input.title,
+        designation: input.title,
+        departmentName: input.departmentName,
+        headcount: input.openPositions || 1,
+      },
+      user
+    );
+    reqId = createdReq.id;
   }
+
+  const metaParts = [
+    input.employmentType ? `Type: ${input.employmentType}` : null,
+    input.experienceLevel ? `Experience: ${input.experienceLevel}` : null,
+    input.salaryRange ? `Compensation: ${input.salaryRange}` : null,
+    input.requirements ? `Skills/Requirements: ${input.requirements}` : null,
+  ].filter(Boolean);
 
   const opening = await prisma.jobOpening.create({
     data: {
       jobCode,
       requisitionId: reqId,
       title: input.title,
-      description: input.description || input.title,
-      requirements: input.requirements,
-      location: input.location || input.jobLocation || 'Headquarters',
+      description: input.description?.trim() || input.title,
+      requirements: metaParts.length > 0 ? metaParts.join(' | ') : null,
+      location: input.location?.trim() || input.jobLocation?.trim() || 'Remote / Onsite',
       status: 'OPEN',
     },
     include: {
@@ -156,6 +183,100 @@ export async function getJobOpenings(filters?: { status?: string; requestedById?
     openPositions: o.requisition?.headcount || 1,
     jobLocation: o.location,
   }));
+}
+
+export async function deleteJobOpening(
+  openingId: string,
+  user: { id: string; fullName: string },
+  requestedById?: string
+) {
+  const opening = await prisma.jobOpening.findUnique({
+    where: { id: openingId },
+    include: {
+      requisition: true,
+      candidates: { select: { id: true } },
+    },
+  });
+
+  if (!opening) {
+    throw new Error('Job opening not found');
+  }
+
+  if (requestedById && opening.requisition?.requestedById !== requestedById) {
+    throw new Error('Forbidden: You can only delete your own job openings');
+  }
+
+  const candidateIds = opening.candidates.map((c) => c.id);
+  if (candidateIds.length > 0) {
+    await prisma.interview.deleteMany({ where: { candidateId: { in: candidateIds } } });
+    await prisma.jobOffer.deleteMany({ where: { candidateId: { in: candidateIds } } });
+    await prisma.candidate.deleteMany({ where: { openingId } });
+  }
+
+  await prisma.jobOpening.delete({ where: { id: openingId } });
+
+  await logAuditEvent({
+    actorUserId: user.id,
+    action: 'DELETE',
+    entityType: 'SYSTEM',
+    entityId: openingId,
+    reason: `Deleted job opening ${opening.jobCode}: ${opening.title}`,
+  });
+
+  return { deletedId: openingId, title: opening.title };
+}
+
+export async function updateCandidateDetails(
+  candidateId: string,
+  input: {
+    jobOpeningId?: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    currentCompany?: string | null;
+    expectedCtc?: number | null;
+    totalExperienceYears?: number | null;
+  },
+  user: { id: string; fullName: string },
+  requestedById?: string
+) {
+  const existing = await prisma.candidate.findUnique({
+    where: { id: candidateId },
+    include: { opening: { include: { requisition: true } } },
+  });
+
+  if (!existing) {
+    throw new Error('Candidate not found');
+  }
+
+  if (requestedById && existing.opening?.requisition?.requestedById !== requestedById) {
+    throw new Error('Forbidden: You can only edit candidates in your own organization');
+  }
+
+  const updated = await prisma.candidate.update({
+    where: { id: candidateId },
+    data: {
+      ...(input.jobOpeningId ? { openingId: input.jobOpeningId } : {}),
+      fullName: input.fullName.trim(),
+      email: input.email.trim(),
+      phone: input.phone.trim(),
+      currentCompany: input.currentCompany?.trim() || null,
+      expectedCtc: input.expectedCtc !== undefined ? input.expectedCtc : existing.expectedCtc,
+    },
+  });
+
+  await logAuditEvent({
+    actorUserId: user.id,
+    action: 'UPDATE',
+    entityType: 'SYSTEM',
+    entityId: candidateId,
+    reason: `Updated candidate ${updated.candidateNumber}: ${updated.fullName}`,
+  });
+
+  return {
+    ...updated,
+    jobOpeningId: updated.openingId,
+  };
 }
 
 export async function createCandidate(
@@ -410,6 +531,7 @@ export async function convertCandidateToEmployee(
     bankIfscCode?: string | null;
     panNumber?: string | null;
     defaultPassword?: string | null;
+    clientId?: string | null;
   },
   adminUser: { id: string; fullName: string }
 ) {
@@ -485,6 +607,7 @@ export async function convertCandidateToEmployee(
     data: {
       employeeId: newEmpIdCode,
       userId: userAccount.id,
+      clientId: options.clientId || null,
       fullName: candidate.fullName,
       phone: candidate.phone,
       personalEmail: candidate.email,

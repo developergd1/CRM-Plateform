@@ -309,29 +309,24 @@ export const HrmPerformanceView: React.FC<HrmPerformanceViewProps> = ({ currentT
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-black text-slate-900 tracking-tight">Performance Management (PMS)</h1>
-            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/20">
-              Enterprise OKR & Appraisal
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Continuous goal management, performance review cycles, and governance-approved appraisal bridges to Payroll.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Performance Management (PMS)</h1>
+          <span className="px-2.5 py-0.5 rounded-md text-xs font-black uppercase bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/20">
+            Enterprise OKR &amp; Appraisal
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={() => setShowGoalModal(true)}
-            className="px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Create / Assign Goal</span>
           </button>
           <button
             onClick={() => setShowAppraisalModal(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
           >
             <Award className="w-4 h-4 text-amber-400" />
             <span>Propose Appraisal</span>
@@ -382,18 +377,18 @@ export const HrmPerformanceView: React.FC<HrmPerformanceViewProps> = ({ currentT
         <div className="space-y-4">
           {/* Filter Bar */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-xs">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-2.5 w-full sm:w-auto">
               <input
                 type="text"
                 placeholder="Search goals by title or employee..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs w-full sm:w-64 focus:outline-hidden focus:border-[#0D9488]"
+                className="px-3.5 py-2 border border-slate-300/80 rounded-xl text-sm text-slate-900 placeholder-slate-500 w-full sm:w-72 focus:outline-hidden focus:border-[#0D9488]"
               />
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white text-slate-700 cursor-pointer focus:outline-hidden focus:border-[#0D9488]"
+                className="px-3.5 py-2 border border-slate-300/80 rounded-xl text-sm font-semibold bg-white text-slate-800 cursor-pointer focus:outline-hidden focus:border-[#0D9488]"
               >
                 <option value="ALL">All Categories</option>
                 <option value="COMPANY">Company</option>
@@ -404,7 +399,7 @@ export const HrmPerformanceView: React.FC<HrmPerformanceViewProps> = ({ currentT
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white text-slate-700 cursor-pointer focus:outline-hidden focus:border-[#0D9488]"
+                className="px-3.5 py-2 border border-slate-300/80 rounded-xl text-sm font-semibold bg-white text-slate-800 cursor-pointer focus:outline-hidden focus:border-[#0D9488]"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="NOT_STARTED">Not Started</option>
@@ -415,8 +410,8 @@ export const HrmPerformanceView: React.FC<HrmPerformanceViewProps> = ({ currentT
               </select>
             </div>
 
-            <div className="text-[11px] text-slate-500 font-medium">
-              Showing <strong className="text-slate-800">{filteredGoals.length}</strong> goals
+            <div className="text-sm text-slate-600 font-medium">
+              Showing <strong className="text-slate-900">{filteredGoals.length}</strong> goals
             </div>
           </div>
 
@@ -438,17 +433,17 @@ export const HrmPerformanceView: React.FC<HrmPerformanceViewProps> = ({ currentT
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
               {filteredGoals.map((goal) => {
                 const isComplete = goal.status === 'COMPLETED' || goal.progress >= 100;
                 return (
                   <div
                     key={goal.id}
-                    className="bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4"
+                    className="bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4 h-full"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/20">
+                        <span className="text-xs font-black uppercase px-2.5 py-0.5 rounded bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/20">
                           {goal.category} • {goal.weightage}% Weight
                         </span>
                         <span

@@ -6,6 +6,7 @@ import { PlatformSwitcherDropdown } from '../admin/PlatformSwitcherDropdown';
 import { PlatformProfile } from '../admin/AdminPlatformGateway';
 import { HrmTenant, hrmStore } from '@/lib/hrmStore';
 import { HrmDashboardView } from './dashboard/HrmDashboardView';
+import { AdminHrmAnalyticsView } from './dashboard/AdminHrmAnalyticsView';
 import { HrmPayrollView } from './payroll/HrmPayrollView';
 import { HrmOrganizationView } from './organization/HrmOrganizationView';
 import { HrmEmployeesView } from './employees/HrmEmployeesView';
@@ -98,9 +99,9 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({ onSelectPlat
   const allHrmSections: HrmTitleSection[] = [
     {
       id: 'dashboard',
-      title: 'HRM Dashboard',
-      subtitle: 'Executive KPIs & Workforce Status',
-      desc: 'Live headcount metrics, presence ratios, payroll snapshots & quick operational alerts.',
+      title: 'HRM Analytics',
+      subtitle: 'Cross-Client Workforce KPIs',
+      desc: 'Multi-tenant HRM adoption, headcount, attendance rates & client utilization.',
       icon: LayoutDashboard,
       flowClass: 'animate-flow-left',
       defaultTab: 'hrm-dashboard',
@@ -138,9 +139,9 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({ onSelectPlat
     },
     {
       id: 'payroll',
-      title: 'Payroll & Compensation',
-      subtitle: 'Salary Runs & Compliance',
-      desc: 'Automated salary calculations, payslip generation, tax brackets and statutory payouts.',
+      title: 'Payroll Analytics',
+      subtitle: 'Platform Payroll & Statutory',
+      desc: 'Aggregated client payroll cycles, EPF/ESIC/PT/TDS compliance & payout trends.',
       icon: Banknote,
       flowClass: 'animate-flow-right',
       defaultTab: 'hrm-payroll',
@@ -148,15 +149,14 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({ onSelectPlat
     },
     {
       id: 'performance',
-      title: 'Performance & Helpdesk',
-      subtitle: 'PMS Goals & Employee Support',
-      desc: 'Performance appraisals, OKR tracking, self-service queries and employee ticketing.',
-      icon: Target,
+      title: 'Helpdesk & Self-Service',
+      subtitle: 'Employee Support & Requests',
+      desc: 'Self-service queries and employee ticketing.',
+      icon: LifeBuoy,
       flowClass: 'animate-flow-left',
-      defaultTab: 'hrm-performance',
-      tabIds: ['hrm-performance', 'hrm-helpdesk', 'hrm-self-service'],
+      defaultTab: 'hrm-helpdesk',
+      tabIds: ['hrm-helpdesk', 'hrm-self-service'],
       subOptions: [
-        { id: 'hrm-performance', label: 'PMS & Performance', icon: Target, desc: 'Objectives & appraisals' },
         { id: 'hrm-helpdesk', label: 'HR Helpdesk & Requests', icon: LifeBuoy, desc: 'Internal support tickets' },
         { id: 'hrm-self-service', label: 'Self Service Desk', icon: Sparkles, desc: 'Employee service portal' },
       ],
@@ -224,7 +224,7 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({ onSelectPlat
 
     switch (activeTab) {
       case 'hrm-dashboard':
-        return <HrmDashboardView currentTenant={currentTenant} onNavigate={setActiveTab} />;
+        return <AdminHrmAnalyticsView initialFocus="overview" />;
       case 'hrm-lifecycle':
       case 'hrm-employees':
         return (
@@ -303,7 +303,7 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({ onSelectPlat
           </div>
         );
       case 'hrm-payroll':
-        return <HrmPayrollView />;
+        return <AdminHrmAnalyticsView initialFocus="payroll" />;
       case 'hrm-organization':
         return <HrmOrganizationView currentTenant={currentTenant} />;
       case 'hrm-attendance':
@@ -327,7 +327,7 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({ onSelectPlat
       case 'hrm-configuration':
         return <HrmConfigurationView currentTenant={currentTenant} />;
       default:
-        return <HrmDashboardView currentTenant={currentTenant} onNavigate={setActiveTab} />;
+        return <AdminHrmAnalyticsView initialFocus="overview" />;
     }
   };
 
@@ -374,7 +374,7 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({ onSelectPlat
               {/* Clean Header */}
               <div className="text-center">
                 <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
-                  Enterprise HRM Modules
+                  Admin HRM &amp; Payroll Analytics
                 </h1>
               </div>
 

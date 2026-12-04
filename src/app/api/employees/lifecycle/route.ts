@@ -11,6 +11,23 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const employeeId = searchParams.get('employeeId') || undefined;
+    const { getTenantContext, assertEmployeeInTenant } = await import('@/lib/tenant');
+    const tenantContext = await getTenantContext(req);
+
+    if (user.role === 'EMPLOYEE') {
+      const ownCode = user.employeeProfile?.employeeId || user.employeeId;
+      if (employeeId && employeeId !== ownCode && employeeId !== user.employeeProfile?.id) {
+        return NextResponse.json({ error: 'Forbidden: You can only view your own lifecycle events.' }, { status: 403 });
+      }
+      const events = ownCode ? await getLifecycleEvents(ownCode) : [];
+      return NextResponse.json({ success: true, employees: [], events });
+    }
+
+    if (user.role === 'CLIENT' && employeeId) {
+      if (!tenantContext?.clientDocId || !(await assertEmployeeInTenant(employeeId, tenantContext.clientDocId))) {
+        return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization.' }, { status: 403 });
+      }
+    }
 
     const events = await getLifecycleEvents(employeeId);
 
@@ -20,19 +37,13 @@ export async function GET(req: NextRequest) {
 
     // Role-based filter
     const whereClause: any = { employeeId: { not: 'GI-EMP-000001' } };
-    if (user.role === 'CLIENT' && (user.clientId || user.parentClientId)) {
-      const client = await prisma.client.findFirst({
-        where: {
-          OR: [
-            { userId: user.id },
-            ...(user.clientId ? [{ clientId: user.clientId }] : []),
-            ...(isValidObjectId(user.clientId) ? [{ id: user.clientId }] : []),
-            ...(user.parentClientId ? [{ clientId: user.parentClientId }] : []),
-            ...(isValidObjectId(user.parentClientId) ? [{ id: user.parentClientId }] : []),
-          ],
-        },
-      });
-      if (client) whereClause.clientId = client.id;
+    if (user.role === 'CLIENT') {
+      if (!tenantContext?.clientDocId) {
+        return NextResponse.json({ success: true, employees: [], events: [] });
+      }
+      whereClause.clientId = tenantContext.clientDocId;
+    } else if (!isAdminOrHR(user.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const emps = await prisma.employee.findMany({
@@ -80,6 +91,14 @@ export async function POST(req: NextRequest) {
 
     if (!employeeId || !toStage || !reason) {
       return NextResponse.json({ error: 'Employee ID, target stage, and business reason are required.' }, { status: 400 });
+    }
+
+    if (user.role === 'CLIENT') {
+      const { getTenantContext, assertEmployeeInTenant } = await import('@/lib/tenant');
+      const tenantContext = await getTenantContext(req);
+      if (!tenantContext?.clientDocId || !(await assertEmployeeInTenant(employeeId, tenantContext.clientDocId))) {
+        return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization.' }, { status: 403 });
+      }
     }
 
     const result = await transitionLifecycleStage(

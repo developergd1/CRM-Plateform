@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { canFinalizePayroll } from '@/lib/rbac';
+import { getTenantContext } from '@/lib/tenant';
+import { prisma } from '@/lib/prisma';
 import { finalizePayrollPeriod } from '@/services/hrm/payroll.service';
+import { sendNotification, sendMultiNotifications } from '@/lib/notifications';
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,12 +14,23 @@ export async function POST(req: NextRequest) {
     }
 
     if (!canFinalizePayroll(user.role)) {
-      return NextResponse.json({ error: 'Forbidden: Only Super Administrators can finalize payroll' }, { status: 403 });
+      return NextResponse.json({ error: 'Forbidden: Insufficient privileges to finalize payroll' }, { status: 403 });
     }
 
+    const tenantContext = await getTenantContext(req);
     const body = await req.json();
     if (!body.periodId) {
       return NextResponse.json({ error: 'Missing periodId' }, { status: 400 });
+    }
+
+    if (tenantContext?.clientDocId) {
+      const existingPeriod = await prisma.payrollPeriod.findUnique({
+        where: { id: body.periodId },
+        select: { clientId: true },
+      });
+      if (existingPeriod && existingPeriod.clientId && existingPeriod.clientId !== tenantContext.clientDocId) {
+        return NextResponse.json({ error: 'Forbidden: Cannot finalize another organization\'s payroll' }, { status: 403 });
+      }
     }
 
     const finalized = await finalizePayrollPeriod(body.periodId, {
@@ -24,6 +38,33 @@ export async function POST(req: NextRequest) {
       fullName: user.fullName || 'Admin',
       role: user.role,
     });
+
+    const periodRecords = await prisma.payrollRecord.findMany({
+      where: { periodId: body.periodId },
+      select: { employeeId: true },
+    });
+    const empIds = periodRecords.map((r) => r.employeeId);
+    if (empIds.length > 0) {
+      await sendMultiNotifications(empIds, {
+        title: `Payslip Published (${finalized.periodCode})`,
+        message: `Your salary slip for ${finalized.periodCode} is now finalized and available to download.`,
+        category: 'WORKFORCE',
+        entityType: 'PAYROLL',
+        entityId: finalized.id,
+        actionUrl: '/employee?tab=payroll',
+      });
+    }
+    if (finalized.clientId) {
+      await sendNotification({
+        recipientId: finalized.clientId,
+        title: `Payroll Finalized (${finalized.periodCode})`,
+        message: `${finalized.recordsCount} employee payslips published. Total Net: ₹${(finalized.totalNetPay || 0).toLocaleString('en-IN')}.`,
+        category: 'WORKFORCE',
+        entityType: 'PAYROLL',
+        entityId: finalized.id,
+        actionUrl: '/client?tab=hrm-payroll',
+      });
+    }
 
     return NextResponse.json({
       success: true,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { canConvertCandidate } from '@/lib/rbac';
+import { getTenantContext } from '@/lib/tenant';
 import { convertCandidateToEmployee } from '@/services/hrm/recruitment.service';
 
 export async function POST(
@@ -15,11 +16,12 @@ export async function POST(
 
     if (!canConvertCandidate(user.role)) {
       return NextResponse.json(
-        { error: 'Forbidden: Only administrators can onboard/convert candidates into EMS' },
+        { error: 'Forbidden: Only administrators or clients can onboard/convert candidates into EMS' },
         { status: 403 }
       );
     }
 
+    const tenantContext = await getTenantContext(req);
     const body = await req.json().catch(() => ({}));
 
     const result = await convertCandidateToEmployee(
@@ -33,6 +35,7 @@ export async function POST(
         bankIfscCode: body.bankIfscCode,
         panNumber: body.panNumber,
         defaultPassword: body.defaultPassword,
+        clientId: tenantContext?.clientDocId || null,
       },
       {
         id: user.id,

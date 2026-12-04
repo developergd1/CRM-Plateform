@@ -280,7 +280,7 @@ export const SharedAccessManager: React.FC<SharedAccessManagerProps> = ({ role }
           </div>
           <div className="mt-3">
             <div className="text-3xl font-black text-rose-600 font-mono">{revokedCount}</div>
-            <div className="text-[11px] text-rose-700 font-medium mt-1">Access disabled</div>
+            <div className="text-xs text-rose-700 font-semibold mt-1">Access disabled</div>
           </div>
         </div>
       </div>
@@ -288,18 +288,18 @@ export const SharedAccessManager: React.FC<SharedAccessManagerProps> = ({ role }
       {/* Search & Filter Bar */}
       <div className="panel-premium bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="relative w-full sm:w-96">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search by name, email, or designation..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 focus:border-growth-teal focus:bg-white rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-growth-teal transition-all"
+            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300/80 focus:border-growth-teal focus:bg-white rounded-xl text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-growth-teal transition-all"
           />
         </div>
 
-        <div className="text-xs text-slate-500 font-medium whitespace-nowrap">
-          Showing <strong className="text-slate-800">{filtered.length}</strong> of {invitations.length} members
+        <div className="text-sm text-slate-600 font-medium whitespace-nowrap">
+          Showing <strong className="text-slate-900">{filtered.length}</strong> of {invitations.length} members
         </div>
       </div>
 
@@ -308,16 +308,16 @@ export const SharedAccessManager: React.FC<SharedAccessManagerProps> = ({ role }
         {loading ? (
           <div className="py-20 text-center space-y-3">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-growth-teal mx-auto" />
-            <p className="text-xs text-slate-400 font-medium">Loading delegated team members...</p>
+            <p className="text-sm text-slate-500 font-medium">Loading delegated team members...</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-16 text-center space-y-4 px-4">
-            <div className="w-16 h-16 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center border border-slate-200">
+            <div className="w-16 h-16 rounded-full bg-slate-100 text-slate-500 mx-auto flex items-center justify-center border border-slate-200">
               <Users className="w-8 h-8" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-800">No Shared Members Yet</h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+              <h3 className="text-base font-bold text-slate-900">No Shared Members Yet</h3>
+              <p className="text-sm text-slate-600 mt-1 max-w-md mx-auto">
                 {searchQuery
                   ? 'No members match your search criteria.'
                   : 'You haven\'t shared your account with anyone yet. Click below to create your first secure invite.'}
@@ -326,7 +326,7 @@ export const SharedAccessManager: React.FC<SharedAccessManagerProps> = ({ role }
             {!searchQuery && (
               <button
                 onClick={() => setIsInviteModalOpen(true)}
-                className="interactive-btn-hover py-2 px-4 bg-growth-teal hover:bg-growth-tealDark text-white font-bold text-xs rounded-xl shadow-tealGlow transition-all inline-flex items-center gap-2 cursor-pointer"
+                className="interactive-btn-hover py-2.5 px-5 bg-growth-teal hover:bg-growth-tealDark text-white font-bold text-sm rounded-xl shadow-tealGlow transition-all inline-flex items-center gap-2 cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Invite First Person</span>
@@ -335,14 +335,14 @@ export const SharedAccessManager: React.FC<SharedAccessManagerProps> = ({ role }
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-50/90 text-slate-500 text-[11px] uppercase font-bold tracking-wider border-b border-slate-200">
-                  <th className="py-3.5 px-5">Invited Person</th>
-                  <th className="py-3.5 px-4">Status & Live Presence</th>
-                  <th className="py-3.5 px-4">Granted Permissions</th>
-                  <th className="py-3.5 px-4">Date Created</th>
-                  <th className="py-3.5 px-5 text-right">Sharing & Access Actions</th>
+                <tr className="bg-slate-100/80 text-slate-700 text-xs uppercase font-bold tracking-wider border-b border-slate-200">
+                  <th className="py-4 px-5">Invited Person</th>
+                  <th className="py-4 px-4">Status &amp; Live Presence</th>
+                  <th className="py-4 px-4">Granted Permissions</th>
+                  <th className="py-4 px-4">Date Created</th>
+                  <th className="py-4 px-5 text-right">Sharing &amp; Access Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">

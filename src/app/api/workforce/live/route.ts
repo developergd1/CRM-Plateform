@@ -39,16 +39,10 @@ export async function GET(req: NextRequest) {
     // RBAC:
     // Client sees only their employees
     if (user.role === 'CLIENT') {
-      const clientProfile = await prisma.client.findFirst({
-        where: {
-          OR: [
-            { userId: user.id },
-            ...(user.clientId ? [{ clientId: user.clientId }] : []),
-          ],
-        },
-      });
-      if (!clientProfile) return NextResponse.json({ error: 'Client profile not found' }, { status: 404 });
-      employeeWhere.clientId = clientProfile.id;
+      const { getTenantContext } = await import('@/lib/tenant');
+      const tenantContext = await getTenantContext(req);
+      if (!tenantContext?.clientDocId) return NextResponse.json({ error: 'Client profile not found' }, { status: 404 });
+      employeeWhere.clientId = tenantContext.clientDocId;
     } else if (isManagerOrAbove(user.role)) {
       if (filterClientId) {
         const resolvedId = await resolveClientObjectId(filterClientId);

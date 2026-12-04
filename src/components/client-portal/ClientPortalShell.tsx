@@ -72,7 +72,6 @@ import { ClientSubscriptionView } from './ClientSubscriptionView';
 import { HrmDashboardView } from '../hrm/dashboard/HrmDashboardView';
 import { HrmPayrollView } from '../hrm/payroll/HrmPayrollView';
 import { HrmRecruitmentView } from '../hrm/recruitment/HrmRecruitmentView';
-import { HrmPerformanceView } from '../hrm/performance/HrmPerformanceView';
 import { HrmOrganizationView } from '../hrm/organization/HrmOrganizationView';
 import { HrmHelpdeskView } from '../hrm/helpdesk/HrmHelpdeskView';
 import { EmployeeLifecycleView } from '../lifecycle/EmployeeLifecycleView';
@@ -107,7 +106,6 @@ export const normalizeClientTab = (rawTab: string | null | undefined): string =>
   if (t === 'hrm' || t === 'hrm-dashboard') return 'hrm-dashboard';
   if (t === 'hrm-payroll' || t === 'payroll') return 'hrm-payroll';
   if (t === 'hrm-recruitment' || t === 'recruitment') return 'hrm-recruitment';
-  if (t === 'hrm-performance' || t === 'performance') return 'hrm-performance';
   if (t === 'hrm-organization' || t === 'organization') return 'hrm-organization';
   if (t === 'hrm-helpdesk' || t === 'helpdesk') return 'hrm-helpdesk';
   if (t === 'hrm-lifecycle' || t === 'lifecycle') return 'hrm-lifecycle';
@@ -566,7 +564,6 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
         { id: 'hrm-lifecycle', label: 'Staff Lifecycle', icon: Users },
         { id: 'hrm-recruitment', label: 'Recruitment & Jobs', icon: Briefcase },
         { id: 'hrm-payroll', label: 'Payroll & Compensation', icon: CreditCard },
-        { id: 'hrm-performance', label: 'Performance & Goals', icon: Target },
         { id: 'hrm-helpdesk', label: 'Employee Helpdesk', icon: LifeBuoy },
         { id: 'hrm-organization', label: 'Organization Units', icon: Building2 },
       ],
@@ -1134,7 +1131,11 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-slate-700">
                         {employees.slice(0, 5).map((emp) => (
-                          <tr key={emp.id} className="interactive-row-hover hover:bg-teal-50/20 transition-all cursor-pointer">
+                          <tr
+                            key={emp.id}
+                            onClick={() => setSelectedEmpId(emp.employeeId)}
+                            className="interactive-row-hover hover:bg-teal-50/20 transition-all cursor-pointer"
+                          >
                             <td className="py-3 px-4 font-mono font-bold text-growth-teal">{emp.employeeId}</td>
                             <td className="py-3 px-4">
                               <span className="title-interactive-hover font-bold text-slate-900 inline-block">{emp.fullName}</span>
@@ -1414,14 +1415,15 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                           {employees.map((emp) => {
                             const isBlocked = emp.status === 'BLOCKED' || emp.isBlocked;
                             return (
-                              <tr key={emp.id} className="interactive-row-hover hover:bg-teal-50/30 transition-all cursor-pointer">
+                              <tr
+                                key={emp.id}
+                                onClick={() => setSelectedEmpId(emp.employeeId)}
+                                className="interactive-row-hover hover:bg-teal-50/30 transition-all cursor-pointer"
+                              >
                                 <td className="py-4 px-4">
-                                  <button
-                                    onClick={() => setSelectedEmpId(emp.employeeId)}
-                                    className="font-mono font-bold text-growth-teal hover:underline text-left cursor-pointer"
-                                  >
+                                  <span className="font-mono font-bold text-growth-teal hover:underline text-left">
                                     {emp.employeeId}
-                                  </button>
+                                  </span>
                                 </td>
                                 <td className="py-4 px-4">
                                   <span className="title-interactive-hover font-bold text-slate-900 inline-block">{emp.fullName}</span>
@@ -1443,7 +1445,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                                     {emp.status}
                                   </span>
                                 </td>
-                                <td className="py-4 px-4 text-right">
+                                <td onClick={(e) => e.stopPropagation()} className="py-4 px-4 text-right">
                                   <div className="flex items-center justify-end gap-2">
                                     <button
                                       onClick={() => setSelectedEmpId(emp.employeeId)}
@@ -1542,8 +1544,8 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
               <div className="panel-premium bg-white border border-slate-200 rounded-3xl p-6 shadow-card space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="title-interactive-hover text-sm font-black text-slate-900">Employee Block / Unblock Audit Log</h3>
-                    <p className="subtitle-interactive-hover text-xs text-slate-500 mt-0.5">Historical governance and security action records</p>
+                    <h3 className="title-interactive-hover text-base font-black text-slate-900">Employee Block / Unblock Audit Log</h3>
+                    <p className="subtitle-interactive-hover text-sm text-slate-600 mt-0.5">Historical governance and security action records</p>
                   </div>
                   <div className="flex items-center gap-2.5 self-start sm:self-auto">
                     <button
@@ -1564,62 +1566,62 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                           'Block History'
                         );
                       }}
-                      className="interactive-btn-hover flex items-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                      className="interactive-btn-hover flex items-center gap-1.5 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded-xl transition-all shadow-sm cursor-pointer"
                       title="Export Block History to Excel"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="w-4 h-4" />
                       <span>Export Excel</span>
                     </button>
 
                     <button
                       onClick={() => fetchData(true)}
                       disabled={loading}
-                      className="interactive-btn-hover flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                      className="interactive-btn-hover flex items-center gap-1.5 px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-300/80 text-sm font-bold rounded-xl transition-all shadow-sm cursor-pointer"
                       title="Refresh History Logs"
                     >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
+                      <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-600'}`} />
                       <span>Refresh History</span>
                     </button>
                   </div>
                 </div>
 
                 <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-black tracking-wider border-b border-slate-200">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-100/80 text-slate-700 uppercase text-xs font-black tracking-wider border-b border-slate-200">
                       <tr>
-                        <th className="py-3.5 px-4">Date & Time</th>
-                        <th className="py-3.5 px-4">Employee ID</th>
-                        <th className="py-3.5 px-4">Employee Name</th>
-                        <th className="py-3.5 px-4">Action</th>
-                        <th className="py-3.5 px-4">Reason</th>
-                        <th className="py-3.5 px-4">Remarks</th>
-                        <th className="py-3.5 px-4">Action By</th>
+                        <th className="py-4 px-4">Date &amp; Time</th>
+                        <th className="py-4 px-4">Employee ID</th>
+                        <th className="py-4 px-4">Employee Name</th>
+                        <th className="py-4 px-4">Action</th>
+                        <th className="py-4 px-4">Reason</th>
+                        <th className="py-4 px-4">Remarks</th>
+                        <th className="py-4 px-4">Action By</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                    <tbody className="divide-y divide-slate-100 text-slate-800">
                       {blockHistories.map((h) => (
-                        <tr key={h.id} className="interactive-row-hover hover:bg-teal-50/20 transition cursor-pointer">
-                          <td className="py-3.5 px-4 text-slate-500">{new Date(h.actionDate).toLocaleString()}</td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-growth-teal">
+                        <tr key={h.id} className="interactive-row-hover hover:bg-teal-50/30 transition cursor-pointer">
+                          <td className="py-4 px-4 text-slate-700 font-medium">{new Date(h.actionDate).toLocaleString()}</td>
+                          <td className="py-4 px-4 font-mono font-bold text-growth-teal">
                             {h.employee?.employeeId || h.employeeId}
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-4 px-4">
                             <span className="title-interactive-hover font-bold text-slate-900 inline-block">{h.employee?.fullName || '—'}</span>
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-4 px-4">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                              className={`px-2.5 py-1 rounded-md text-xs font-black uppercase ${
                                 h.actionType === 'BLOCK'
-                                  ? 'bg-rose-50 text-rose-600 border border-rose-200'
-                                  : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               }`}
                             >
                               {h.actionType}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 text-slate-800 font-medium">{h.reason}</td>
-                          <td className="py-3.5 px-4 text-slate-500">{h.remarks || '—'}</td>
-                          <td className="py-3.5 px-4 text-amber-700 font-bold">{h.actionBy}</td>
+                          <td className="py-4 px-4 text-slate-900 font-semibold">{h.reason}</td>
+                          <td className="py-4 px-4 text-slate-700">{h.remarks || '—'}</td>
+                          <td className="py-4 px-4 text-amber-800 font-bold">{h.actionBy}</td>
                         </tr>
                       ))}
                       {blockHistories.length === 0 && (
@@ -1639,6 +1641,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
               <ClientAttendanceHub
                 key={`hub-${attendanceRefreshKey}`}
                 initialSubTab={attendanceSubTab}
+                onSelectEmployee={(empId) => setSelectedEmpId(empId)}
                 onSubTabChange={(sub) => {
                   setAttendanceSubTab(sub);
                   if (typeof window !== 'undefined') {
@@ -1747,17 +1750,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
               <HrmRecruitmentView />
             )}
             {activeTab === 'hrm-payroll' && (
-              <HrmPayrollView />
-            )}
-            {activeTab === 'hrm-performance' && (
-              <HrmPerformanceView
-                currentTenant={{
-                  id: user?.clientId || 'default',
-                  name: user?.companyName || 'My Organization',
-                  departments: [],
-                  designations: [],
-                } as any}
-              />
+              <HrmPayrollView onNavigate={(tab) => selectTab(tab)} />
             )}
             {activeTab === 'hrm-helpdesk' && (
               <HrmHelpdeskView

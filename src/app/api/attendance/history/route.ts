@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma, isValidObjectId } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { isManagerOrAbove } from '@/lib/rbac';
+import { syncAutoAbsentAttendance } from '@/services/hrm/attendance-sync.service';
 
 export async function GET(req: NextRequest) {
   try {
@@ -118,6 +119,18 @@ export async function GET(req: NextRequest) {
           totalOvertimeMinutes: 0,
         },
       });
+    }
+
+    const [yStr, mStr] = month.split('-');
+    const syncYear = Number(yStr) || new Date().getFullYear();
+    const syncMonth = Number(mStr) || new Date().getMonth() + 1;
+    if (targetEmployeeIds.length === 1) {
+      await syncAutoAbsentAttendance({ employeeId: targetEmployeeIds[0], year: syncYear, month: syncMonth });
+    } else if (user.role === 'CLIENT' || requestedClientId) {
+      const firstEmp = await prisma.employee.findUnique({ where: { id: targetEmployeeIds[0] }, select: { clientId: true } });
+      await syncAutoAbsentAttendance({ clientId: firstEmp?.clientId || null, year: syncYear, month: syncMonth });
+    } else {
+      await syncAutoAbsentAttendance({ year: syncYear, month: syncMonth });
     }
 
     // Query records starting with month prefix "YYYY-MM"

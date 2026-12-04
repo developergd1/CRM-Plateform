@@ -30,7 +30,16 @@ import {
   HelpCircle,
   TrendingUp,
   XCircle,
+  Share2,
+  FileSpreadsheet,
+  Pencil,
 } from 'lucide-react';
+import {
+  downloadPayslipPdf,
+  sharePayslipSummary,
+  downloadBillCycleExcel,
+  downloadBillCyclePdf,
+} from '@/lib/payroll-export';
 import {
   PayrollPeriodItem,
   PayrollRecordItem,
@@ -44,7 +53,11 @@ import {
   PayrollExceptionItem,
 } from '@/types/hrm';
 
-export const HrmPayrollView: React.FC = () => {
+interface HrmPayrollViewProps {
+  onNavigate?: (tab: string) => void;
+}
+
+export const HrmPayrollView: React.FC<HrmPayrollViewProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<
     'dashboard' | 'periods' | 'records' | 'structures' | 'components' | 'assignments' | 'adjustments' | 'exceptions' | 'compliance' | 'payslips' | 'reimbursements' | 'loans'
@@ -101,6 +114,50 @@ export const HrmPayrollView: React.FC = () => {
   const [ruleEmprRate, setRuleEmprRate] = useState<number>(12);
   const [ruleCeiling, setRuleCeiling] = useState<number>(15000);
   const [ruleThreshold, setRuleThreshold] = useState<number>(0);
+
+  // New Reimbursement Modal
+  const [showReimbModal, setShowReimbModal] = useState(false);
+  const [reimbEmpId, setReimbEmpId] = useState('');
+  const [reimbCategory, setReimbCategory] = useState('TRAVEL');
+  const [reimbTitle, setReimbTitle] = useState('');
+  const [reimbAmount, setReimbAmount] = useState<number>(1500);
+
+  // New Loan Modal
+  const [showLoanModal, setShowLoanModal] = useState(false);
+  const [loanEmpId, setLoanEmpId] = useState('');
+  const [loanPrincipal, setLoanPrincipal] = useState<number>(20000);
+  const [loanEmi, setLoanEmi] = useState<number>(5000);
+  const [loanTenure, setLoanTenure] = useState<number>(4);
+  const [loanPurpose, setLoanPurpose] = useState('');
+
+  // Structure Create/Edit Modal
+  const [showStructModal, setShowStructModal] = useState(false);
+  const [editingStructId, setEditingStructId] = useState<string | null>(null);
+  const [structCode, setStructCode] = useState('');
+  const [structName, setStructName] = useState('');
+  const [structDesc, setStructDesc] = useState('');
+  const [structCompIds, setStructCompIds] = useState<string[]>([]);
+
+  // Component Create/Edit Modal
+  const [showCompModal, setShowCompModal] = useState(false);
+  const [editingCompId, setEditingCompId] = useState<string | null>(null);
+  const [compCode, setCompCode] = useState('');
+  const [compName, setCompName] = useState('');
+  const [compType, setCompType] = useState<'EARNING' | 'DEDUCTION'>('EARNING');
+  const [compCalcType, setCompCalcType] = useState<'PERCENTAGE' | 'FIXED' | 'FORMULA'>('FIXED');
+  const [compPct, setCompPct] = useState<number>(10);
+  const [compTaxable, setCompTaxable] = useState<boolean>(true);
+  const [compStatutory, setCompStatutory] = useState<boolean>(false);
+
+  // Attendance & LOP Policy Modal
+  const [showPolicyModal, setShowPolicyModal] = useState(false);
+  const [policyLopMode, setPolicyLopMode] = useState<'WORKING_DAYS' | 'CALENDAR_DAYS' | 'PAYABLE_DAYS'>('WORKING_DAYS');
+  const [policyWorkingDays, setPolicyWorkingDays] = useState<number>(26);
+  const [policyAutoAbsent, setPolicyAutoAbsent] = useState<boolean>(true);
+  const [policyHoldZero, setPolicyHoldZero] = useState<boolean>(true);
+  const [policyHalfDayRatio, setPolicyHalfDayRatio] = useState<number>(0.5);
+  const [policyOtRate, setPolicyOtRate] = useState<number>(250);
+  const [policyOtMult, setPolicyOtMult] = useState<number>(1.5);
 
   const fetchPayrollData = async () => {
     try {
@@ -218,6 +275,7 @@ export const HrmPayrollView: React.FC = () => {
     }
   };
 
+
   const handleProcessPeriod = async (periodId: string) => {
     if (!confirm('Run 5-step deterministic payroll engine? This will compute gross earnings, statutory PF/ESI/TDS/PT rules, LOP days, overtime, approved adjustments, and audit exceptions.')) return;
     try {
@@ -330,6 +388,7 @@ export const HrmPayrollView: React.FC = () => {
     }
   };
 
+
   const handleCreateAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjEmpId || !adjAmount || !adjReason) return;
@@ -345,7 +404,10 @@ export const HrmPayrollView: React.FC = () => {
           type: adjType,
           amount: adjAmount,
           reason: adjReason,
-          effectivePeriodCode: selectedPeriod?.periodCode || 'PAY-2026-10',
+          effectivePeriodCode:
+            selectedPeriod?.periodCode ||
+            periods[0]?.periodCode ||
+            `PAY-${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`,
         }),
       });
       const data = await res.json();
@@ -363,6 +425,7 @@ export const HrmPayrollView: React.FC = () => {
       setTimeout(() => setSuccessMessage(null), 4000);
     }
   };
+
 
   const handleReviewAdjustment = async (adjId: string, decision: 'APPROVED' | 'REJECTED') => {
     try {
@@ -407,6 +470,173 @@ export const HrmPayrollView: React.FC = () => {
     }
   };
 
+  const handleSubmitReimbursement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reimbEmpId || !reimbTitle || !reimbAmount) return;
+    try {
+      setProcessing(true);
+      setErrorMessage(null);
+      const res = await fetch('/api/hrm/payroll/reimbursements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeId: reimbEmpId,
+          category: reimbCategory,
+          title: reimbTitle,
+          amount: reimbAmount,
+          claimDate: new Date().toISOString(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setShowReimbModal(false);
+        setReimbTitle('');
+        setSuccessMessage('Reimbursement claim submitted');
+        await fetchPayrollData();
+      } else {
+        setErrorMessage(data.error || 'Failed to submit reimbursement');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setProcessing(false);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
+  };
+
+
+  const handleReviewReimbursement = async (claimId: string, decision: 'APPROVE' | 'REJECT') => {
+    try {
+      setProcessing(true);
+      setErrorMessage(null);
+      const res = await fetch('/api/hrm/payroll/reimbursements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: decision, claimId }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setSuccessMessage(`Reimbursement ${decision === 'APPROVE' ? 'approved' : 'rejected'}`);
+        await fetchPayrollData();
+      } else {
+        setErrorMessage(data.error || 'Failed to update reimbursement');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setProcessing(false);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
+  };
+
+
+  const handleCreateLoan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loanEmpId || !loanPrincipal || !loanEmi || !loanTenure) return;
+    try {
+      setProcessing(true);
+      setErrorMessage(null);
+      const res = await fetch('/api/hrm/payroll/loans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeId: loanEmpId,
+          principalAmount: loanPrincipal,
+          monthlyInstallment: loanEmi,
+          totalInstallments: loanTenure,
+          purpose: loanPurpose,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setShowLoanModal(false);
+        setLoanPurpose('');
+        setSuccessMessage(`Loan disbursed (₹${loanPrincipal.toLocaleString()})`);
+        await fetchPayrollData();
+      } else {
+        setErrorMessage(data.error || 'Failed to disburse loan');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setProcessing(false);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
+  };
+
+  const handleSaveStructure = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!structName.trim() || (!editingStructId && !structCode.trim())) return;
+    try {
+      setProcessing(true);
+      setErrorMessage(null);
+      const isEdit = Boolean(editingStructId);
+      const res = await fetch('/api/hrm/payroll/structures', {
+        method: isEdit ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target: 'STRUCTURE',
+          ...(isEdit ? { id: editingStructId } : { code: structCode.trim() }),
+          name: structName.trim(),
+          description: structDesc.trim(),
+          componentIds: structCompIds,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setShowStructModal(false);
+        setEditingStructId(null);
+        setSuccessMessage(isEdit ? 'Salary structure updated' : 'New salary structure created');
+        await fetchPayrollData();
+      } else {
+        setErrorMessage(data.error || 'Failed to save salary structure');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setProcessing(false);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
+  };
+
+  const handleSaveComponent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!compName.trim() || (!editingCompId && !compCode.trim())) return;
+    try {
+      setProcessing(true);
+      setErrorMessage(null);
+      const isEdit = Boolean(editingCompId);
+      const res = await fetch('/api/hrm/payroll/structures', {
+        method: isEdit ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target: 'COMPONENT',
+          ...(isEdit ? { id: editingCompId } : { code: compCode.trim() }),
+          name: compName.trim(),
+          type: compType,
+          calculationType: compCalcType,
+          percentageValue: compCalcType === 'PERCENTAGE' ? compPct : null,
+          isTaxable: compTaxable,
+          isStatutory: compStatutory,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setShowCompModal(false);
+        setEditingCompId(null);
+        setSuccessMessage(isEdit ? 'Salary component updated' : 'New salary component added');
+        await fetchPayrollData();
+      } else {
+        setErrorMessage(data.error || 'Failed to save salary component');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setProcessing(false);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
+  };
+
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -437,43 +667,103 @@ export const HrmPayrollView: React.FC = () => {
     }
   };
 
+  const handleOpenPolicyModal = async () => {
+    setShowPolicyModal(true);
+    try {
+      const res = await fetch('/api/hrm/config');
+      if (res.ok) {
+        const data = await res.json();
+        const c = data.config;
+        if (c) {
+          if (c.lopPolicy) setPolicyLopMode(c.lopPolicy);
+          if (c.workingDaysPerMonth) setPolicyWorkingDays(c.workingDaysPerMonth);
+          setPolicyAutoAbsent(c.autoMarkAbsent !== false);
+          setPolicyHoldZero(c.holdZeroAttendancePay !== false);
+          if (typeof c.halfDayRatio === 'number') setPolicyHalfDayRatio(c.halfDayRatio);
+          if (c.overtimeRatePerHour !== undefined) setPolicyOtRate(c.overtimeRatePerHour);
+          if (c.overtimeMultiplier !== undefined) setPolicyOtMult(c.overtimeMultiplier);
+        }
+      }
+    } catch {
+      // keep defaults
+    }
+  };
+
+  const handleSavePolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setProcessing(true);
+      const res = await fetch('/api/hrm/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lopPolicy: policyLopMode,
+          workingDaysPerMonth: policyWorkingDays,
+          autoMarkAbsent: policyAutoAbsent,
+          holdZeroAttendancePay: policyHoldZero,
+          halfDayRatio: policyHalfDayRatio,
+          overtimeRatePerHour: policyOtRate,
+          overtimeMultiplier: policyOtMult,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setShowPolicyModal(false);
+        setSuccessMessage('Attendance & LOP Deduction Policy updated');
+      } else {
+        setErrorMessage(data.error || 'Failed to save policy');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setProcessing(false);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black text-[#111111] tracking-tight">Payroll & Statutory Compliance Engine</h1>
-            <span className="text-[10px] font-mono font-bold bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/30 px-2 py-0.5 rounded">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-black text-[#111111] tracking-tight">Payroll &amp; Statutory Compliance Engine</h1>
+            <span className="text-xs font-mono font-bold bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/30 px-2.5 py-0.5 rounded-md">
               EPFO • ESIC • TDS • PT Verified
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Deterministic 5-step gross-to-net computation, versioned statutory rules, controlled adjustments, exception auditing, and immutable finalization.
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setShowNewPeriodModal(true)}
-            className="px-3.5 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            className="px-4 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold rounded-xl flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" />
             <span>New Payroll Run</span>
           </button>
           <button
             type="button"
             onClick={() => setShowAdjustmentModal(true)}
-            className="px-3.5 py-2 border border-[#E2E8F0] hover:bg-[#F0FDFA] text-slate-700 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-4 py-2.5 border border-slate-300/80 hover:bg-[#F0FDFA] text-slate-800 text-sm font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
+            <DollarSign className="w-4 h-4 text-emerald-600" />
             <span>Add Adjustment</span>
           </button>
           <button
             type="button"
+            onClick={handleOpenPolicyModal}
+            className="px-4 py-2.5 border border-slate-300/80 hover:bg-[#F0FDFA] text-slate-800 text-sm font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Configure Auto-Absent, Half-Day & LOP Rules"
+          >
+            <Sliders className="w-4 h-4 text-[#0D9488]" />
+            <span>Attendance &amp; LOP Rules</span>
+          </button>
+          <button
+            type="button"
             onClick={() => fetchPayrollData()}
-            className="p-2 border border-[#E2E8F0] rounded-xl hover:bg-[#F0FDFA] text-slate-600 transition-colors cursor-pointer"
+            className="p-2.5 border border-slate-300/80 rounded-xl hover:bg-[#F0FDFA] text-slate-700 transition-colors cursor-pointer"
             title="Refresh"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -518,7 +808,7 @@ export const HrmPayrollView: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-[#0D9488] text-white shadow-xs'
                   : 'text-slate-600 hover:text-[#0D9488] hover:bg-[#F0FDFA]'
@@ -537,33 +827,33 @@ export const HrmPayrollView: React.FC = () => {
       {/* VIEW 1: PAYROLL DASHBOARD */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
-              <span className="text-[10px] font-bold uppercase text-slate-400">Current Period</span>
-              <p className="text-2xl font-black text-slate-900 mt-1">{selectedPeriodDetail?.periodCode || selectedPeriod?.periodCode || 'PAY-2026-10'}</p>
-              <span className={`inline-block mt-2 px-2 py-0.5 rounded text-[10px] font-bold ${
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col justify-between h-full">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Current Period</span>
+              <p className="text-2xl font-black text-slate-900 mt-1.5">{selectedPeriodDetail?.periodCode || selectedPeriod?.periodCode || 'PAY-2026-10'}</p>
+              <span className={`inline-block w-fit mt-2 px-2.5 py-0.5 rounded text-xs font-bold ${
                 selectedPeriodDetail?.status === 'FINALIZED' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
               }`}>
                 {selectedPeriodDetail?.status || 'DRAFT'}
               </span>
             </div>
 
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
-              <span className="text-[10px] font-bold uppercase text-slate-400">Gross Payroll</span>
-              <p className="text-2xl font-black text-slate-900 mt-1">₹{(selectedPeriodDetail?.totalGrossPay || 0).toLocaleString()}</p>
-              <span className="text-[11px] text-slate-500 mt-1 block">Staff Processed: {selectedPeriodDetail?.recordsCount || 0}</span>
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col justify-between h-full">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Gross Payroll</span>
+              <p className="text-2xl font-black text-slate-900 mt-1.5">₹{(selectedPeriodDetail?.totalGrossPay || 0).toLocaleString()}</p>
+              <span className="text-xs text-slate-600 font-medium mt-1.5 block">Staff Processed: {selectedPeriodDetail?.recordsCount || 0}</span>
             </div>
 
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
-              <span className="text-[10px] font-bold uppercase text-slate-400">Statutory & Other Deductions</span>
-              <p className="text-2xl font-black text-rose-600 mt-1">-₹{(selectedPeriodDetail?.totalDeductions || 0).toLocaleString()}</p>
-              <span className="text-[11px] text-slate-500 mt-1 block">EPF + ESIC + PT + TDS + Loans</span>
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col justify-between h-full">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Statutory & Other Deductions</span>
+              <p className="text-2xl font-black text-rose-600 mt-1.5">-₹{(selectedPeriodDetail?.totalDeductions || 0).toLocaleString()}</p>
+              <span className="text-xs text-slate-600 font-medium mt-1.5 block">EPF + ESIC + PT + TDS + Loans</span>
             </div>
 
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs">
-              <span className="text-[10px] font-bold uppercase text-slate-400">Total Net Disbursement</span>
-              <p className="text-2xl font-black text-[#0D9488] mt-1">₹{(selectedPeriodDetail?.totalNetPay || 0).toLocaleString()}</p>
-              <span className="text-[11px] text-emerald-700 font-semibold mt-1 block flex items-center gap-1">
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col justify-between h-full">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Total Net Disbursement</span>
+              <p className="text-2xl font-black text-[#0D9488] mt-1.5">₹{(selectedPeriodDetail?.totalNetPay || 0).toLocaleString()}</p>
+              <span className="text-xs text-emerald-700 font-semibold mt-1.5 flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" /> Ready for Electronic Export
               </span>
             </div>
@@ -571,25 +861,38 @@ export const HrmPayrollView: React.FC = () => {
 
           {/* Quick Execution Banner */}
           {selectedPeriod && (
-            <div className="bg-gradient-to-r from-teal-900 to-slate-900 text-white rounded-2xl p-6 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-1 max-w-xl">
-                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white/10 text-teal-300 font-bold">
-                  Active Period: {selectedPeriod.periodCode}
-                </span>
-                <h3 className="text-lg font-black tracking-tight text-white">Execute Payroll Calculation & Sign-off Lifecycle</h3>
-                <p className="text-xs text-slate-300">
-                  Runs the 5-step engine, cross-checks attendance LOP and overtime, enforces statutory compliance caps, flags exceptions, and prepares publishable payslips.
+            <div className="bg-white border border-[#E2E8F0] border-l-4 border-l-[#0D9488] rounded-2xl p-6 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+              <div className="space-y-2 max-w-xl">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono uppercase px-2.5 py-0.5 rounded-lg bg-[#F0FDFA] text-[#0D9488] border border-[#0D9488]/25 font-bold">
+                    Active Period: {selectedPeriod.periodCode}
+                  </span>
+                  <span className={`text-xs font-bold uppercase px-2.5 py-0.5 rounded-lg ${
+                    selectedPeriod.status === 'FINALIZED'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : selectedPeriod.status === 'APPROVED'
+                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}>
+                    {selectedPeriod.status}
+                  </span>
+                </div>
+                <h3 className="text-lg font-black tracking-tight text-slate-900">
+                  Execute Payroll Calculation &amp; Sign-off
+                </h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Calculates attendance LOP, overtime, statutory PF/ESIC/PT/TDS deductions, flags exceptions, and publishes employee payslips.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleProcessPeriod(selectedPeriod.id)}
                   disabled={processing || selectedPeriod.status === 'FINALIZED'}
-                  className="px-4 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  className="px-4 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-45 text-white text-sm font-bold rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
                 >
-                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <Play className="w-4 h-4 fill-current" />
                   <span>Calculate Payroll</span>
                 </button>
 
@@ -597,9 +900,9 @@ export const HrmPayrollView: React.FC = () => {
                   type="button"
                   onClick={() => handleApprovePeriod(selectedPeriod.id)}
                   disabled={processing || selectedPeriod.status === 'APPROVED' || selectedPeriod.status === 'FINALIZED'}
-                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-sm font-bold rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
                 >
-                  <Check className="w-3.5 h-3.5" />
+                  <Check className="w-4 h-4" />
                   <span>Approve Run</span>
                 </button>
 
@@ -607,11 +910,45 @@ export const HrmPayrollView: React.FC = () => {
                   type="button"
                   onClick={() => handleFinalizePeriod(selectedPeriod.id)}
                   disabled={processing || selectedPeriod.status === 'FINALIZED'}
-                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-sm font-bold rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
                 >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Finalize & Lock</span>
+                  <Lock className="w-4 h-4" />
+                  <span>Finalize &amp; Lock</span>
                 </button>
+
+                <button
+                  type="button"
+                  disabled={!selectedPeriodDetail?.records?.length}
+                  onClick={() => downloadBillCycleExcel(selectedPeriodDetail, user?.companyName || 'Growth India Enterprise')}
+                  className="px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-45 text-emerald-800 border border-emerald-200 text-sm font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Download Complete Bill Cycle Excel (.xlsx)"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>Bill Cycle Excel</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!selectedPeriodDetail?.records?.length}
+                  onClick={() => downloadBillCyclePdf(selectedPeriodDetail, user?.companyName || 'Growth India Enterprise')}
+                  className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-45 text-slate-800 border border-slate-300 text-sm font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Download Complete Bill Cycle PDF"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Bill Cycle PDF</span>
+                </button>
+
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('attendance')}
+                    className="px-3.5 py-2.5 bg-[#F0FDFA] hover:bg-teal-100 text-[#0D9488] border border-[#0D9488]/30 text-sm font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="View & Sync Workforce Attendance & Leaves"
+                  >
+                    <Clock className="w-4 h-4" />
+                    <span>Attendance &amp; Leaves</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -678,7 +1015,7 @@ export const HrmPayrollView: React.FC = () => {
               <span className="text-[10px] font-bold uppercase text-slate-400">Inspecting Period</span>
               <p className="text-base font-black text-slate-900">{selectedPeriodDetail?.periodCode || selectedPeriod?.periodCode || 'None'}</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 placeholder="Search staff name or ID..."
@@ -686,6 +1023,24 @@ export const HrmPayrollView: React.FC = () => {
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="px-3 py-1.5 border border-[#E2E8F0] rounded-xl text-xs w-64 focus:outline-none focus:border-[#0D9488]"
               />
+              <button
+                type="button"
+                disabled={!selectedPeriodDetail?.records?.length}
+                onClick={() => downloadBillCycleExcel(selectedPeriodDetail, user?.companyName || 'Growth India Enterprise')}
+                className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white disabled:opacity-40 border border-emerald-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Excel</span>
+              </button>
+              <button
+                type="button"
+                disabled={!selectedPeriodDetail?.records?.length}
+                onClick={() => downloadBillCyclePdf(selectedPeriodDetail, user?.companyName || 'Growth India Enterprise')}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-800 text-slate-700 hover:text-white disabled:opacity-40 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Bill Cycle PDF</span>
+              </button>
             </div>
           </div>
 
@@ -695,12 +1050,14 @@ export const HrmPayrollView: React.FC = () => {
                 <tr>
                   <th className="py-3 px-4">Employee</th>
                   <th className="py-3 px-4">Base CTC</th>
+                  <th className="py-3 px-4">Pay / LOP Days</th>
                   <th className="py-3 px-4">LOP Deduction</th>
                   <th className="py-3 px-4">Gross Earnings</th>
                   <th className="py-3 px-4">Deductions</th>
                   <th className="py-3 px-4">Reimbursements</th>
                   <th className="py-3 px-4">Net Salary</th>
                   <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Payslip</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
@@ -717,6 +1074,9 @@ export const HrmPayrollView: React.FC = () => {
                         <span className="text-[10px] font-mono text-slate-400">{r.employee?.employeeId}</span>
                       </td>
                       <td className="py-3 px-4">₹{r.baseSalary?.toLocaleString()}</td>
+                      <td className="py-3 px-4 font-mono font-semibold text-slate-700">
+                        {r.payableDays ?? 26}d / <span className={r.lopDays > 0 ? 'text-rose-600 font-bold' : 'text-slate-500'}>{r.lopDays ?? 0} LOP</span>
+                      </td>
                       <td className="py-3 px-4 text-rose-600">-₹{r.lopDeduction?.toLocaleString()}</td>
                       <td className="py-3 px-4 font-semibold">₹{r.grossPay?.toLocaleString()}</td>
                       <td className="py-3 px-4 text-rose-600">-₹{r.totalDeductions?.toLocaleString()}</td>
@@ -726,6 +1086,40 @@ export const HrmPayrollView: React.FC = () => {
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700">
                           {r.status}
                         </span>
+                      </td>
+                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadPayslipPdf(
+                              {
+                                ...r,
+                                periodCode: selectedPeriodDetail?.periodCode,
+                                payslipNumber: r.payslip?.payslipNumber || `DRAFT-${r.employee?.employeeId}`,
+                              },
+                              user?.companyName || 'Growth India Enterprise'
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-[#0D9488]/10 hover:bg-[#0D9488] text-[#0D9488] hover:text-white font-bold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const status = await sharePayslipSummary(
+                              { ...r, periodCode: selectedPeriodDetail?.periodCode },
+                              user?.companyName || 'Growth India Enterprise'
+                            );
+                            setSuccessMessage(status === 'shared' ? 'Payslip shared!' : 'Payslip summary copied to clipboard for sharing!');
+                            setTimeout(() => setSuccessMessage(null), 3000);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-700 text-slate-600 hover:text-white font-bold text-[11px] transition-colors cursor-pointer inline-flex items-center"
+                          title="Copy / Share Payslip Summary"
+                        >
+                          <Share2 className="w-3 h-3" />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -738,30 +1132,99 @@ export const HrmPayrollView: React.FC = () => {
       {/* VIEW 4: SALARY STRUCTURES */}
       {activeTab === 'structures' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900">Salary Structures (Pay Templates)</h3>
+              <p className="text-xs text-slate-600 max-w-2xl">
+                Salary Structures define grade-wise CTC templates (e.g., Executive, Tech, Intern) and link which Earnings &amp; Deductions apply when you assign a salary to an employee.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingStructId(null);
+                setStructCode('');
+                setStructName('');
+                setStructDesc('');
+                setStructCompIds(components.map((c) => c.id));
+                setShowStructModal(true);
+              }}
+              className="px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-xl text-sm font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Structure</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
             {structures.map((s) => (
-              <div key={s.id} className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-[#0D9488] bg-[#0D9488]/10 px-2 py-0.5 rounded">
-                    {s.code}
-                  </span>
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
-                    {s._count?.assignments || 0} Staff Assigned
-                  </span>
+              <div key={s.id} className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-bold text-[#0D9488] bg-[#0D9488]/10 px-2.5 py-0.5 rounded">
+                      {s.code}
+                    </span>
+                    <span className="text-xs font-bold uppercase text-slate-500">
+                      {s._count?.assignments || 0} Staff Assigned
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">{s.name}</h3>
+                    <p className="text-xs text-slate-600 mt-1">{s.description || 'Indian corporate grade structure'}</p>
+                  </div>
+
+                  {/* Linked Components Preview */}
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                      Linked Components ({s.components?.length || 0})
+                    </span>
+                    {s.components && s.components.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {s.components.map((sc: any) => (
+                          <span
+                            key={sc.id}
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                              sc.component?.type === 'DEDUCTION'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            }`}
+                          >
+                            {sc.component?.name || sc.component?.code}
+                            {sc.component?.percentageValue ? ` (${sc.component.percentageValue}%)` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 italic">No components linked yet — click Edit to link components.</p>
+                    )}
+                  </div>
                 </div>
-                <h3 className="text-base font-bold text-slate-900">{s.name}</h3>
-                <p className="text-xs text-slate-500">{s.description || 'Indian corporate grade structure'}</p>
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
-                  <span>Components Linked: {s.components?.length || 0}</span>
+
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingStructId(s.id);
+                      setStructCode(s.code || "");
+                      setStructName(s.name);
+                      setStructDesc(s.description || '');
+                      setStructCompIds((s.components || []).map((sc: any) => sc.componentId || sc.component?.id).filter(Boolean));
+                      setShowStructModal(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit Structure</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
                       setAssignStructId(s.id);
                       setShowAssignModal(true);
                     }}
-                    className="text-[#0D9488] font-bold hover:underline"
+                    className="text-[#0D9488] font-bold hover:underline cursor-pointer"
                   >
-                    Assign to Employee
+                    Assign to Employee &rarr;
                   </button>
                 </div>
               </div>
@@ -772,43 +1235,107 @@ export const HrmPayrollView: React.FC = () => {
 
       {/* VIEW 5: SALARY COMPONENTS */}
       {activeTab === 'components' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-[#E2E8F0]">
-              <tr>
-                <th className="py-3 px-4">Code</th>
-                <th className="py-3 px-4">Name</th>
-                <th className="py-3 px-4">Type</th>
-                <th className="py-3 px-4">Calculation Method</th>
-                <th className="py-3 px-4">Taxable</th>
-                <th className="py-3 px-4">Statutory</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {components.map((c) => (
-                <tr key={c.id}>
-                  <td className="py-3 px-4 font-mono font-bold text-slate-800">{c.code}</td>
-                  <td className="py-3 px-4">{c.name}</td>
-                  <td className="py-3 px-4">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      c.type === 'EARNING' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                    }`}>
-                      {c.type}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4">{c.calculationType} ({c.percentageValue ? `${c.percentageValue}%` : 'Standard'})</td>
-                  <td className="py-3 px-4">{c.isTaxable ? 'YES' : 'NO'}</td>
-                  <td className="py-3 px-4">{c.isStatutory ? 'YES' : 'NO'}</td>
+        <div className="space-y-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900">Salary Components (Earnings &amp; Deductions)</h3>
+              <p className="text-xs text-slate-600 max-w-2xl">
+                Building blocks of every payslip. You can edit existing percentages or add custom components like Medical Allowance, LTA, Meal Voucher, Shift Allowance, Gratuity, or Labour Welfare Fund.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCompId(null);
+                setCompCode('');
+                setCompName('');
+                setCompType('EARNING');
+                setCompCalcType('FIXED');
+                setCompPct(10);
+                setCompTaxable(true);
+                setCompStatutory(false);
+                setShowCompModal(true);
+              }}
+              className="px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-xl text-sm font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Component</span>
+            </button>
+          </div>
+
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b border-[#E2E8F0]">
+                <tr>
+                  <th className="py-3 px-4">Code</th>
+                  <th className="py-3 px-4">Name</th>
+                  <th className="py-3 px-4">Type</th>
+                  <th className="py-3 px-4">Calculation Method</th>
+                  <th className="py-3 px-4">Taxable</th>
+                  <th className="py-3 px-4">Statutory</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {components.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50">
+                    <td className="py-3 px-4 font-mono font-bold text-slate-900">{c.code}</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800">{c.name}</td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                        c.type === 'EARNING' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                      }`}>
+                        {c.type}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">{c.calculationType} ({c.percentageValue ? `${c.percentageValue}%` : 'Standard'})</td>
+                    <td className="py-3 px-4 font-semibold">{c.isTaxable ? 'YES' : 'NO'}</td>
+                    <td className="py-3 px-4 font-semibold">{c.isStatutory ? 'YES' : 'NO'}</td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCompId(c.id);
+                          setCompCode(c.code);
+                          setCompName(c.name);
+                          setCompType((c.type as any) === 'DEDUCTION' ? 'DEDUCTION' : 'EARNING');
+                          setCompCalcType((c.calculationType as any) || 'FIXED');
+                          setCompPct(c.percentageValue || 0);
+                          setCompTaxable(Boolean(c.isTaxable));
+                          setCompStatutory(Boolean(c.isStatutory));
+                          setShowCompModal(true);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#0D9488] hover:text-white text-slate-700 font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* VIEW 6: EMPLOYEE SALARY ASSIGNMENTS */}
       {activeTab === 'assignments' && (
         <div className="space-y-4">
+          <div className="flex items-center justify-between bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-xs">
+            <span className="text-sm font-bold text-slate-800">Active Employee Salary Structures ({assignments.length})</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (!assignStructId && structures[0]?.id) setAssignStructId(structures[0].id);
+                setShowAssignModal(true);
+              }}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Assign Salary</span>
+            </button>
+          </div>
           <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-[#E2E8F0]">
@@ -1091,13 +1618,33 @@ export const HrmPayrollView: React.FC = () => {
                         Published
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => setSelectedPayslip(p)}
                         className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#0D9488] hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
                       >
                         View Slip
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadPayslipPdf(p, user?.companyName || 'Growth India Enterprise')}
+                        className="px-2.5 py-1 rounded-lg bg-[#0D9488]/10 hover:bg-[#0D9488] text-[#0D9488] hover:text-white font-bold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const status = await sharePayslipSummary(p, user?.companyName || 'Growth India Enterprise');
+                          setSuccessMessage(status === 'shared' ? 'Payslip shared!' : 'Payslip summary copied to clipboard for sharing!');
+                          setTimeout(() => setSuccessMessage(null), 3000);
+                        }}
+                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-700 text-slate-600 hover:text-white font-bold text-[11px] transition-colors cursor-pointer inline-flex items-center"
+                        title="Share Payslip"
+                      >
+                        <Share2 className="w-3 h-3" />
                       </button>
                     </td>
                   </tr>
@@ -1108,70 +1655,125 @@ export const HrmPayrollView: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW 11 & 12: REIMBURSEMENTS & LOANS (PRESERVED) */}
+      {/* VIEW 11 & 12: REIMBURSEMENTS & LOANS */}
       {activeTab === 'reimbursements' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-[#E2E8F0]">
-              <tr>
-                <th className="py-3 px-4">Claim #</th>
-                <th className="py-3 px-4">Employee</th>
-                <th className="py-3 px-4">Category</th>
-                <th className="py-3 px-4">Amount</th>
-                <th className="py-3 px-4">Description</th>
-                <th className="py-3 px-4">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {reimbursements.map((c) => (
-                <tr key={c.id}>
-                  <td className="py-3 px-4 font-mono font-bold text-slate-900">{c.claimNumber}</td>
-                  <td className="py-3 px-4">{c.employee?.fullName}</td>
-                  <td className="py-3 px-4">{c.category}</td>
-                  <td className="py-3 px-4 font-bold text-[#0D9488]">₹{c.amount.toLocaleString()}</td>
-                  <td className="py-3 px-4 text-slate-600">{c.title || c.description}</td>
-                  <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                      {c.status}
-                    </span>
-                  </td>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-xs">
+            <span className="text-sm font-bold text-slate-800">Reimbursement Claims ({reimbursements.length})</span>
+            <button
+              type="button"
+              onClick={() => setShowReimbModal(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Submit Claim</span>
+            </button>
+          </div>
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-[#E2E8F0]">
+                <tr>
+                  <th className="py-3 px-4">Claim #</th>
+                  <th className="py-3 px-4">Employee</th>
+                  <th className="py-3 px-4">Category</th>
+                  <th className="py-3 px-4">Amount</th>
+                  <th className="py-3 px-4">Description</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {reimbursements.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50">
+                    <td className="py-3 px-4 font-mono font-bold text-slate-900">{c.claimNumber}</td>
+                    <td className="py-3 px-4">{c.employee?.fullName}</td>
+                    <td className="py-3 px-4">{c.category}</td>
+                    <td className="py-3 px-4 font-bold text-[#0D9488]">₹{c.amount.toLocaleString()}</td>
+                    <td className="py-3 px-4 text-slate-600">{c.title || c.description}</td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        String(c.status) === 'APPROVED' || String(c.status) === 'PAID'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : c.status === 'REJECTED'
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-amber-50 text-amber-700'
+                      }`}>
+                        {c.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right space-x-2">
+                      {c.status === 'SUBMITTED' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleReviewReimbursement(c.id, 'APPROVE')}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white font-bold text-xs transition-colors cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReviewReimbursement(c.id, 'REJECT')}
+                            className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold text-xs transition-colors cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {activeTab === 'loans' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-[#E2E8F0]">
-              <tr>
-                <th className="py-3 px-4">Loan #</th>
-                <th className="py-3 px-4">Employee</th>
-                <th className="py-3 px-4">Principal</th>
-                <th className="py-3 px-4">Monthly EMI</th>
-                <th className="py-3 px-4">Balance Remaining</th>
-                <th className="py-3 px-4">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {loans.map((l) => (
-                <tr key={l.id}>
-                  <td className="py-3 px-4 font-mono font-bold text-slate-900">{l.loanNumber}</td>
-                  <td className="py-3 px-4">{l.employee?.fullName}</td>
-                  <td className="py-3 px-4">₹{l.principalAmount.toLocaleString()}</td>
-                  <td className="py-3 px-4 font-bold text-rose-600">₹{l.monthlyInstallment.toLocaleString()}</td>
-                  <td className="py-3 px-4 font-black text-slate-900">₹{l.totalBalanceRemaining.toLocaleString()}</td>
-                  <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                      {l.status}
-                    </span>
-                  </td>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-xs">
+            <span className="text-sm font-bold text-slate-800">Active Employee Loans & Advances ({loans.length})</span>
+            <button
+              type="button"
+              onClick={() => setShowLoanModal(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Issue Loan / Advance</span>
+            </button>
+          </div>
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-[#E2E8F0]">
+                <tr>
+                  <th className="py-3 px-4">Loan #</th>
+                  <th className="py-3 px-4">Employee</th>
+                  <th className="py-3 px-4">Principal</th>
+                  <th className="py-3 px-4">Monthly EMI</th>
+                  <th className="py-3 px-4">Balance Remaining</th>
+                  <th className="py-3 px-4">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {loans.map((l) => (
+                  <tr key={l.id} className="hover:bg-slate-50">
+                    <td className="py-3 px-4 font-mono font-bold text-slate-900">{l.loanNumber}</td>
+                    <td className="py-3 px-4">{l.employee?.fullName}</td>
+                    <td className="py-3 px-4">₹{l.principalAmount.toLocaleString()}</td>
+                    <td className="py-3 px-4 font-bold text-rose-600">₹{l.monthlyInstallment.toLocaleString()}</td>
+                    <td className="py-3 px-4 font-black text-slate-900">₹{l.totalBalanceRemaining.toLocaleString()}</td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        String(l.status) === 'CLOSED' || String(l.status) === 'COMPLETED' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-700'
+                      }`}>
+                        {l.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -1496,20 +2098,42 @@ export const HrmPayrollView: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-6 text-xs">
-              <div className="space-y-2">
-                <h4 className="font-bold uppercase text-slate-500 text-[10px] border-b pb-1">Gross Earnings</h4>
-                <div className="flex justify-between">
-                  <span>Gross Earnings</span>
-                  <span className="font-bold text-slate-900">₹{selectedPayslip.grossEarnings?.toLocaleString()}</span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+              <div className="space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <h4 className="font-bold uppercase text-slate-600 text-[10px] border-b border-slate-200 pb-1.5">Earnings Breakdown</h4>
+                {selectedPayslip.payrollRecord?.earningsItems?.length > 0 ? (
+                  selectedPayslip.payrollRecord.earningsItems.map((e: any) => (
+                    <div key={e.id} className="flex justify-between">
+                      <span className="text-slate-600">{e.componentName}</span>
+                      <span className="font-bold text-slate-900 font-mono">₹{(e.actualAmount || 0).toLocaleString()}</span>
+                    </div>
+                  ))
+                ) : null}
+                {(selectedPayslip.payrollRecord?.reimbursements || 0) > 0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Approved Reimbursements</span>
+                    <span className="font-bold font-mono">+₹{selectedPayslip.payrollRecord.reimbursements.toLocaleString()}</span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-2 border-t border-slate-200 font-bold">
+                  <span className="text-slate-900">Gross Earnings</span>
+                  <span className="font-black text-[#0D9488] font-mono">₹{selectedPayslip.grossEarnings?.toLocaleString()}</span>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <h4 className="font-bold uppercase text-slate-500 text-[10px] border-b pb-1">Statutory Deductions</h4>
-                <div className="flex justify-between">
-                  <span>Total Deductions</span>
-                  <span className="font-bold text-rose-600">-₹{selectedPayslip.totalDeductions?.toLocaleString()}</span>
+              <div className="space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <h4 className="font-bold uppercase text-slate-600 text-[10px] border-b border-slate-200 pb-1.5">Statutory & Other Deductions</h4>
+                {selectedPayslip.payrollRecord?.deductionItems?.length > 0 ? (
+                  selectedPayslip.payrollRecord.deductionItems.map((d: any) => (
+                    <div key={d.id} className="flex justify-between">
+                      <span className="text-slate-600">{d.componentName}</span>
+                      <span className="font-bold text-slate-900 font-mono">₹{(d.amount || 0).toLocaleString()}</span>
+                    </div>
+                  ))
+                ) : null}
+                <div className="flex justify-between pt-2 border-t border-slate-200 font-bold">
+                  <span className="text-slate-900">Total Deductions</span>
+                  <span className="font-black text-rose-600 font-mono">-₹{selectedPayslip.totalDeductions?.toLocaleString()}</span>
                 </div>
               </div>
             </div>
@@ -1528,11 +2152,23 @@ export const HrmPayrollView: React.FC = () => {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 border border-slate-200 text-slate-700 rounded-xl font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                onClick={async () => {
+                  const status = await sharePayslipSummary(selectedPayslip, user?.companyName || 'Growth India Enterprise');
+                  setSuccessMessage(status === 'shared' ? 'Payslip shared!' : 'Payslip summary copied to clipboard for sharing!');
+                  setTimeout(() => setSuccessMessage(null), 3000);
+                }}
+                className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl font-bold text-xs flex items-center gap-1.5 cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Statement</span>
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadPayslipPdf(selectedPayslip, user?.companyName || 'Growth India Enterprise')}
+                className="px-4 py-2 border border-[#0D9488] text-[#0D9488] hover:bg-[#F0FDFA] rounded-xl font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PDF</span>
               </button>
               <button
                 type="button"
@@ -1543,6 +2179,406 @@ export const HrmPayrollView: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* MODAL 6: SUBMIT REIMBURSEMENT CLAIM */}
+      {showReimbModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSubmitReimbursement} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-slate-900">Submit Expense Reimbursement</h3>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-bold text-slate-700">Employee ID (e.g. emp-gamm-05419)</label>
+                <input
+                  type="text"
+                  required
+                  value={reimbEmpId}
+                  onChange={(e) => setReimbEmpId(e.target.value)}
+                  placeholder="Enter employee ID..."
+                  className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl font-mono"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700">Category</label>
+                  <select
+                    value={reimbCategory}
+                    onChange={(e) => setReimbCategory(e.target.value)}
+                    className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  >
+                    <option value="TRAVEL">Travel</option>
+                    <option value="FOOD">Food & Meals</option>
+                    <option value="MEDICAL">Medical</option>
+                    <option value="EQUIPMENT">Equipment / WFH</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Amount (₹)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={reimbAmount}
+                    onChange={(e) => setReimbAmount(Number(e.target.value))}
+                    className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="font-bold text-slate-700">Title / Description</label>
+                <input
+                  type="text"
+                  required
+                  value={reimbTitle}
+                  onChange={(e) => setReimbTitle(e.target.value)}
+                  placeholder="e.g. Client site travel cab fare"
+                  className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowReimbModal(false)} className="px-4 py-2 text-slate-600 font-bold text-xs cursor-pointer">Cancel</button>
+              <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0D9488] text-white rounded-xl font-bold text-xs cursor-pointer">Submit Claim</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 7: ISSUE LOAN / ADVANCE */}
+      {showLoanModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateLoan} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-slate-900">Issue Employee Loan / Salary Advance</h3>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-bold text-slate-700">Employee ID (e.g. emp-gamm-05419)</label>
+                <input
+                  type="text"
+                  required
+                  value={loanEmpId}
+                  onChange={(e) => setLoanEmpId(e.target.value)}
+                  placeholder="Enter employee ID..."
+                  className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl font-mono"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700">Principal (₹)</label>
+                  <input
+                    type="number"
+                    min={100}
+                    required
+                    value={loanPrincipal}
+                    onChange={(e) => setLoanPrincipal(Number(e.target.value))}
+                    className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Monthly EMI (₹)</label>
+                  <input
+                    type="number"
+                    min={100}
+                    required
+                    value={loanEmi}
+                    onChange={(e) => setLoanEmi(Number(e.target.value))}
+                    className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Tenure (Months)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={loanTenure}
+                    onChange={(e) => setLoanTenure(Number(e.target.value))}
+                    className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="font-bold text-slate-700">Purpose (Optional)</label>
+                <input
+                  type="text"
+                  value={loanPurpose}
+                  onChange={(e) => setLoanPurpose(e.target.value)}
+                  placeholder="e.g. Medical emergency advance"
+                  className="w-full mt-1 px-3 py-2 border border-[#E2E8F0] rounded-xl"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowLoanModal(false)} className="px-4 py-2 text-slate-600 font-bold text-xs cursor-pointer">Cancel</button>
+              <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0D9488] text-white rounded-xl font-bold text-xs cursor-pointer">Disburse Loan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 8: CREATE / EDIT SALARY STRUCTURE */}
+      {showStructModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveStructure} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <h3 className="text-base font-bold text-slate-900">
+              {editingStructId ? 'Edit Salary Structure' : 'Create New Salary Structure'}
+            </h3>
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Structure Code *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={Boolean(editingStructId)}
+                    placeholder="e.g. STR-SALES"
+                    value={structCode}
+                    onChange={(e) => setStructCode(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-mono disabled:bg-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Structure Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter structure name"
+                    value={structName}
+                    onChange={(e) => setStructName(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Description</label>
+                <input
+                  type="text"
+                  placeholder="Enter description"
+                  value={structDesc}
+                  onChange={(e) => setStructDesc(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 block mb-1.5">Link Salary Components</label>
+                <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                  {components.map((c) => {
+                    const checked = structCompIds.includes(c.id);
+                    return (
+                      <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer p-1 hover:bg-white rounded">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setStructCompIds((prev) =>
+                              checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                            )
+                          }
+                        />
+                        <span className="font-semibold text-slate-800 truncate">{c.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowStructModal(false)} className="px-4 py-2 text-slate-600 font-bold text-xs cursor-pointer">Cancel</button>
+              <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0D9488] text-white rounded-xl font-bold text-xs cursor-pointer">
+                {editingStructId ? 'Update Structure' : 'Create Structure'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 9: CREATE / EDIT SALARY COMPONENT */}
+      {showCompModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveComponent} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-slate-900">
+              {editingCompId ? 'Edit Salary Component' : 'Add Salary Component'}
+            </h3>
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Code *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={Boolean(editingCompId)}
+                    placeholder="e.g. MEDICAL"
+                    value={compCode}
+                    onChange={(e) => setCompCode(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-mono disabled:bg-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Type *</label>
+                  <select
+                    value={compType}
+                    onChange={(e) => setCompType(e.target.value as any)}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  >
+                    <option value="EARNING">EARNING</option>
+                    <option value="DEDUCTION">DEDUCTION</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Component Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter component name"
+                  value={compName}
+                  onChange={(e) => setCompName(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Calculation Method</label>
+                  <select
+                    value={compCalcType}
+                    onChange={(e) => setCompCalcType(e.target.value as any)}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  >
+                    <option value="FIXED">FIXED</option>
+                    <option value="PERCENTAGE">PERCENTAGE</option>
+                    <option value="FORMULA">FORMULA</option>
+                  </select>
+                </div>
+                {compCalcType === 'PERCENTAGE' && (
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Percentage (%)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={compPct}
+                      onChange={(e) => setCompPct(Number(e.target.value))}
+                      className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-6 pt-1">
+                <label className="flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={compTaxable} onChange={(e) => setCompTaxable(e.target.checked)} />
+                  <span>Taxable</span>
+                </label>
+                <label className="flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={compStatutory} onChange={(e) => setCompStatutory(e.target.checked)} />
+                  <span>Statutory Compliance</span>
+                </label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowCompModal(false)} className="px-4 py-2 text-slate-600 font-bold text-xs cursor-pointer">Cancel</button>
+              <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0D9488] text-white rounded-xl font-bold text-xs cursor-pointer">
+                {editingCompId ? 'Update Component' : 'Add Component'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 10: ATTENDANCE & LOP DEDUCTION POLICY */}
+      {showPolicyModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSavePolicy} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-slate-900">Attendance Automation &amp; LOP Deduction Rules</h3>
+            <p className="text-xs text-slate-500">Customize how missing punches, absent days, half-days, and overtime affect monthly payroll.</p>
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">LOP Calculation Base</label>
+                  <select
+                    value={policyLopMode}
+                    onChange={(e) => setPolicyLopMode(e.target.value as any)}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  >
+                    <option value="WORKING_DAYS">Working Days / Month</option>
+                    <option value="CALENDAR_DAYS">Calendar Days (30/31)</option>
+                    <option value="PAYABLE_DAYS">Payable Days (Excl. Weekends)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Working Days / Month</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={policyWorkingDays}
+                    onChange={(e) => setPolicyWorkingDays(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Half-Day LOP Ratio</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    max={1}
+                    value={policyHalfDayRatio}
+                    onChange={(e) => setPolicyHalfDayRatio(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">OT Rate / Hr (₹)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={policyOtRate}
+                    onChange={(e) => setPolicyOtRate(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">OT Multiplier</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={1}
+                    value={policyOtMult}
+                    onChange={(e) => setPolicyOtMult(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <label className="flex items-center gap-2.5 font-bold text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={policyAutoAbsent}
+                    onChange={(e) => setPolicyAutoAbsent(e.target.checked)}
+                  />
+                  <span>Auto-mark Absent on missed working days (no punch-in &amp; no approved leave)</span>
+                </label>
+                <label className="flex items-center gap-2.5 font-bold text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={policyHoldZero}
+                    onChange={(e) => setPolicyHoldZero(e.target.checked)}
+                  />
+                  <span>Hold pay release if employee has 0 present days in the billing cycle</span>
+                </label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowPolicyModal(false)} className="px-4 py-2 text-slate-600 font-bold text-xs cursor-pointer">Cancel</button>
+              <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0D9488] text-white rounded-xl font-bold text-xs cursor-pointer">
+                Save Policy
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

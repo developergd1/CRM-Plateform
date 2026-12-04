@@ -46,43 +46,8 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
   const [showModal, setShowModal] = useState(false);
   const [showReqModal, setShowReqModal] = useState(false);
 
-  // Formal HR Requests state
-  const [hrRequests, setHrRequests] = useState<HrFormalRequest[]>([
-    {
-      id: 'req-1',
-      reqNumber: 'HR-REQ-000001',
-      employeeId: 'GI-EMP-000002',
-      employeeName: 'Aarav Sharma',
-      type: 'EMPLOYMENT_VERIFICATION',
-      subject: 'Bonafide Certificate for Visa Processing',
-      description: 'Require official sealed employment bonafide letter for Schengen visa appointment.',
-      status: 'APPROVED',
-      createdAt: '2026-09-21',
-      resolvedAt: '2026-09-22',
-    },
-    {
-      id: 'req-2',
-      reqNumber: 'HR-REQ-000002',
-      employeeId: 'GI-EMP-000003',
-      employeeName: 'Neha Gupta',
-      type: 'SALARY_CERTIFICATE',
-      subject: 'Salary Certificate for Home Loan Application',
-      description: 'Require stamped last 3 months salary break-up letter for SBI home loan.',
-      status: 'IN_REVIEW',
-      createdAt: '2026-09-23',
-    },
-    {
-      id: 'req-3',
-      reqNumber: 'HR-REQ-000003',
-      employeeId: 'GI-EMP-000004',
-      employeeName: 'Rahul Verma',
-      type: 'PROFILE_UPDATE',
-      subject: 'Update Emergency Contact & Residence Address',
-      description: 'Relocated to Sector 62, Noida. Updated Aadhaar proof attached.',
-      status: 'PENDING',
-      createdAt: '2026-09-24',
-    },
-  ]);
+  // Formal HR Requests state (loaded from real tenant-scoped API)
+  const [hrRequests, setHrRequests] = useState<HrFormalRequest[]>([]);
 
   // Request Form
   const [reqType, setReqType] = useState<HrFormalRequest['type']>('DOCUMENT_REQUEST');
@@ -102,7 +67,10 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
   const fetchTickets = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/hrm/helpdesk?tenantId=${currentTenant.id}`);
+      const [res, reqRes] = await Promise.all([
+        fetch(`/api/hrm/helpdesk?tenantId=${currentTenant.id}`),
+        fetch('/api/hrm/requests'),
+      ]);
       if (res.ok) {
         const data = await res.json();
         // Ensure ticket numbers follow HR-TKT-XXXXXX format and fields are normalized
@@ -126,6 +94,23 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
           setSelectedTicket(formattedTickets[0]);
         }
       }
+      if (reqRes.ok) {
+        const reqData = await reqRes.json();
+        const formattedReqs: HrFormalRequest[] = (reqData.requests || []).map((r: any) => ({
+          id: r.id,
+          reqNumber: r.requestNumber || r.reqNumber || 'HR-REQ-000001',
+          employeeId: r.employee?.employeeId || r.employeeId || '',
+          employeeName: r.employee?.fullName || 'Employee',
+          type: (r.requestType?.code || 'OTHER') as HrFormalRequest['type'],
+          subject: r.title || r.subject || 'HR Request',
+          description: r.description || '',
+          status: r.status || 'PENDING',
+          rejectionReason: r.remarks || undefined,
+          createdAt: r.createdAt ? new Date(r.createdAt).toLocaleDateString() : 'Recent',
+          resolvedAt: r.resolvedAt ? new Date(r.resolvedAt).toLocaleDateString() : undefined,
+        }));
+        setHrRequests(formattedReqs);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -137,30 +122,37 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
     fetchTickets();
   }, [currentTenant]);
 
-  const handleCreateRequest = (e: React.FormEvent) => {
+  const handleCreateRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reqSubject || !reqDescription) return;
 
-    const nextNum = hrRequests.length + 1;
-    const newReq: HrFormalRequest = {
-      id: `req-${Date.now()}`,
-      reqNumber: `HR-REQ-${String(nextNum).padStart(6, '0')}`,
-      employeeId: user?.employeeId || 'GI-EMP-000001',
-      employeeName: user?.fullName || 'Staff Associate',
-      type: reqType,
-      subject: reqSubject,
-      description: reqDescription,
-      status: 'PENDING',
-      createdAt: new Date().toISOString().split('T')[0],
-    };
-
-    setHrRequests([newReq, ...hrRequests]);
-    setShowReqModal(false);
-    setReqSubject('');
-    setReqDescription('');
+    try {
+      const res = await fetch('/api/hrm/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'CREATE',
+          requestType: reqType,
+          title: reqSubject.trim(),
+          description: reqDescription.trim(),
+          employeeId: user?.employeeId || undefined,
+        }),
+      });
+      if (res.ok) {
+        setShowReqModal(false);
+        setReqSubject('');
+        setReqDescription('');
+        await fetchTickets();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Failed to submit HR request.');
+      }
+    } catch (err) {
+      console.error(err);
+    }
   };
 
-  const handleUpdateRequestStatus = (reqId: string, newStatus: HrFormalRequest['status']) => {
+  const handleUpdateRequestStatus = async (reqId: string, newStatus: HrFormalRequest['status']) => {
     let rejectionReason: string | undefined = undefined;
     if (newStatus === 'REJECTED') {
       const reason = prompt('Please enter mandatory reason for rejecting this HR request:');
@@ -171,18 +163,23 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
       rejectionReason = reason.trim();
     }
 
-    setHrRequests((prev) =>
-      prev.map((r) =>
-        r.id === reqId
-          ? {
-              ...r,
-              status: newStatus,
-              rejectionReason: rejectionReason || r.rejectionReason,
-              resolvedAt: newStatus === 'APPROVED' || newStatus === 'COMPLETED' ? new Date().toISOString().split('T')[0] : r.resolvedAt,
-            }
-          : r
-      )
-    );
+    try {
+      const res = await fetch('/api/hrm/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'STATUS_UPDATE',
+          requestId: reqId,
+          status: newStatus,
+          remarks: rejectionReason,
+        }),
+      });
+      if (res.ok) {
+        await fetchTickets();
+      }
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleCreateTicket = async (e: React.FormEvent) => {
@@ -242,23 +239,18 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
     <div className="space-y-6 animate-fadeIn">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-black text-slate-900">HR Requests & Helpdesk Center</h1>
-            <span className="text-xs font-mono text-[#0D9488] bg-[#0D9488]/10 border border-[#0D9488]/30 px-2 py-0.5 rounded font-bold">
-              {currentTenant.name}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Formal staff service requests (letters, salary verification) and confidential grievance ticketing.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl font-black text-slate-900">HR Requests &amp; Helpdesk Center</h1>
+          <span className="text-xs font-mono text-[#0D9488] bg-[#0D9488]/10 border border-[#0D9488]/30 px-2.5 py-0.5 rounded-md font-bold">
+            {currentTenant.name}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
           {activeTab === 'requests' ? (
             <button
               onClick={() => setShowReqModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Submit HR Request</span>
@@ -266,7 +258,7 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
           ) : (
             <button
               onClick={() => setShowModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Raise Ticket</span>
@@ -315,20 +307,26 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-[#F0FDFA] border-b border-[#E2E8F0] text-[10px] uppercase font-bold text-slate-500">
+            <table className="w-full text-left text-sm text-slate-800">
+              <thead className="bg-[#F0FDFA] border-b border-[#E2E8F0] text-xs uppercase font-bold text-slate-700">
                 <tr>
-                  <th className="px-6 py-3">Request ID</th>
-                  <th className="px-6 py-3">Employee</th>
-                  <th className="px-6 py-3">Category</th>
-                  <th className="px-6 py-3">Subject & Context</th>
-                  <th className="px-6 py-3">Status</th>
-                  <th className="px-6 py-3">Date</th>
-                  <th className="px-6 py-3 text-right">Actions</th>
+                  <th className="px-6 py-4">Request ID</th>
+                  <th className="px-6 py-4">Employee</th>
+                  <th className="px-6 py-4">Category</th>
+                  <th className="px-6 py-4">Subject &amp; Context</th>
+                  <th className="px-6 py-4">Status</th>
+                  <th className="px-6 py-4">Date</th>
+                  <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {hrRequests.map((req) => (
+                {hrRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-sm text-slate-500 font-medium">
+                      No formal HR requests submitted by your employees yet.
+                    </td>
+                  </tr>
+                ) : hrRequests.map((req) => (
                   <tr key={req.id} className="hover:bg-[#F0FDFA]/60 transition-colors">
                     <td className="px-6 py-3.5 font-mono font-bold text-slate-900">{req.reqNumber}</td>
                     <td className="px-6 py-3.5">
@@ -370,7 +368,7 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
                     </td>
                     <td className="px-6 py-3.5 font-mono text-slate-500 text-[11px]">{req.createdAt}</td>
                     <td className="px-6 py-3.5 text-right">
-                      {req.status === 'PENDING' || req.status === 'IN_REVIEW' ? (
+                      {req.status === 'PENDING' || req.status === 'IN_REVIEW' || (req.status as string) === 'SUBMITTED' ? (
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => handleUpdateRequestStatus(req.id, 'APPROVED')}

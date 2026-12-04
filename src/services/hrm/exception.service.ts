@@ -38,16 +38,24 @@ export async function scanPayrollPeriodExceptions(periodId: string): Promise<num
 
   const discoveredExceptions: AuditException[] = [];
 
-  // Check 1: Records with Negative Net Pay
+  // Check 1: Records with Negative Net Pay or Zero-Attendance Hold
   for (const record of period.payrollRecords) {
-    const hasNegativeNet = record.netPay < 0 || record.status === 'HOLD' || (record.totalDeductions > (record.totalEarnings + record.reimbursements));
+    const hasNegativeNet = record.netPay < 0 || record.totalDeductions > (record.totalEarnings + record.reimbursements);
     if (hasNegativeNet) {
       discoveredExceptions.push({
         exceptionType: 'NEGATIVE_NET_SALARY',
         severity: 'BLOCKING',
         employeeId: record.employeeId,
-        reason: `Employee ${record.employee.fullName} (${record.employee.employeeId}) has negative net pay: ₹${record.netPay.toLocaleString()}`,
+        reason: `Employee ${record.employee.fullName} (${record.employee.employeeId}) has negative net pay / deductions exceeding earnings (Net: ₹${record.netPay.toLocaleString()}).`,
         resolution: 'Review excessive LOP deductions, loan EMIs, or manual deductions before approval.',
+      });
+    } else if (record.status === 'HOLD') {
+      discoveredExceptions.push({
+        exceptionType: 'ZERO_ATTENDANCE_HOLD',
+        severity: 'WARNING',
+        employeeId: record.employeeId,
+        reason: `Employee ${record.employee.fullName} (${record.employee.employeeId}) has 0 attendance / pay on HOLD (₹0 payout).`,
+        resolution: 'Verify employee attendance or approve regularization before finalizing if pay should be released.',
       });
     }
 
@@ -86,11 +94,12 @@ export async function scanPayrollPeriodExceptions(periodId: string): Promise<num
     }
   }
 
-  // Check 5: Pending/Unapproved adjustments for this period
+  // Check 5: Pending/Unapproved adjustments for this period (scoped to tenant if applicable)
   const pendingAdjustments = await prisma.payrollAdjustment.findMany({
     where: {
       effectivePeriodCode: period.periodCode,
       status: 'PENDING',
+      ...(period.clientId ? { employee: { clientId: period.clientId } } : {}),
     },
     include: { employee: true },
   });
@@ -123,9 +132,10 @@ export async function scanPayrollPeriodExceptions(periodId: string): Promise<num
   return discoveredExceptions.length;
 }
 
-export async function getPayrollExceptions(periodId?: string) {
+export async function getPayrollExceptions(periodId?: string, clientId?: string | null) {
   const where: any = {};
   if (periodId) where.periodId = periodId;
+  if (clientId) where.employee = { clientId };
 
   const exceptions = await prisma.payrollException.findMany({
     where,

@@ -23,6 +23,7 @@ export const EmployeeHelpdeskView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'requests' | 'tickets'>('requests');
   const [tickets, setTickets] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
+  const [requestTypes, setRequestTypes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showReqModal, setShowReqModal] = useState(false);
   const [showTicketModal, setShowTicketModal] = useState(false);
@@ -41,10 +42,22 @@ export const EmployeeHelpdeskView: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const reqRes = await fetch('/api/hrm/requests');
+      const [reqRes, tktRes] = await Promise.all([
+        fetch('/api/hrm/requests'),
+        fetch('/api/hrm/helpdesk'),
+      ]);
       if (reqRes.ok) {
         const reqJson = await reqRes.json();
         setRequests(reqJson.requests || []);
+        const typesList = reqJson.types || [];
+        setRequestTypes(typesList);
+        if (typesList.length > 0 && !typesList.some((t: any) => t.id === reqType)) {
+          setReqType(typesList[0].id);
+        }
+      }
+      if (tktRes.ok) {
+        const tktJson = await tktRes.json();
+        setTickets(tktJson.tickets || []);
       }
     } catch (e) {
       console.error('Error fetching HR requests:', e);
@@ -67,7 +80,9 @@ export const EmployeeHelpdeskView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: 'CREATE',
+          requestTypeId: reqType,
           requestType: reqType,
+          title: reqSubject.trim(),
           subject: reqSubject.trim(),
           description: reqDescription.trim(),
           employeeId: user?.employeeId,
@@ -127,9 +142,35 @@ export const EmployeeHelpdeskView: React.FC = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <h2 className="text-2xl font-black text-slate-900">Formal HR Requests</h2>
+        <div className="space-y-2">
+          <h2 className="text-2xl font-black text-slate-900">HR Requests &amp; Helpdesk Support</h2>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('requests')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'requests'
+                  ? 'bg-teal-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Formal HR Requests ({requests.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('tickets')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'tickets'
+                  ? 'bg-teal-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Helpdesk Tickets ({tickets.length})
+            </button>
+          </div>
+        </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <button
             onClick={fetchData}
             disabled={loading}
@@ -137,6 +178,13 @@ export const EmployeeHelpdeskView: React.FC = () => {
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-growth-teal' : 'text-slate-500'}`} />
             <span>Refresh</span>
+          </button>
+          <button
+            onClick={() => setShowTicketModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-bold transition-all cursor-pointer"
+          >
+            <LifeBuoy className="w-4 h-4" />
+            <span>Raise Support Ticket</span>
           </button>
           <button
             onClick={() => setShowReqModal(true)}
@@ -163,7 +211,67 @@ export const EmployeeHelpdeskView: React.FC = () => {
         </div>
       )}
 
-      {/* Formal HR Requests List Container (Technical Support Tickets hidden from Employee view) */}
+      {/* Formal HR Requests or Helpdesk Tickets List Container */}
+      {activeTab === 'tickets' ? (
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+          {loading ? (
+            <div className="py-16 text-center text-slate-400 flex flex-col items-center gap-2">
+              <RefreshCw className="w-6 h-6 animate-spin text-growth-teal" />
+              <span className="text-xs font-bold">Loading support tickets...</span>
+            </div>
+          ) : tickets.length === 0 ? (
+            <div className="py-16 text-center text-slate-400 space-y-2">
+              <LifeBuoy className="w-10 h-10 text-slate-300 mx-auto" />
+              <h4 className="font-bold text-slate-700 text-sm">No Helpdesk Tickets</h4>
+              <p className="text-xs text-slate-500">
+                Need IT assets, payroll clarification, or workplace support? Click &quot;Raise Support Ticket&quot;.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {tickets.map((tkt, idx) => (
+                <div
+                  key={tkt.id}
+                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-teal-300 transition-all space-y-2"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded border border-teal-100">
+                        {tkt.ticketNumber || `HR-TKT-${idx + 1}`}
+                      </span>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                        {tkt.category || 'GENERAL'}
+                      </span>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                        {tkt.priority || 'MEDIUM'}
+                      </span>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold w-fit ${
+                      tkt.status === 'RESOLVED' || tkt.status === 'CLOSED'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-blue-50 text-blue-700 border border-blue-200'
+                    }`}>
+                      {tkt.status || 'OPEN'}
+                    </span>
+                  </div>
+                  <h4 className="font-bold text-slate-900 text-sm">{tkt.subject}</h4>
+                  <p className="text-xs text-slate-600">{tkt.description}</p>
+                  {tkt.comments?.length > 0 && (
+                    <div className="pt-2 mt-2 border-t border-slate-200/70 space-y-1.5">
+                      {tkt.comments.map((c: any, cIdx: number) => (
+                        <div key={cIdx} className="text-xs bg-white p-2.5 rounded-xl border border-slate-200">
+                          <span className="font-bold text-slate-800">{c.authorName || c.author || 'Support'}: </span>
+                          <span className="text-slate-600">{c.message || c.text}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
         {loading ? (
           <div className="py-16 text-center text-slate-400 flex flex-col items-center gap-2">
@@ -214,6 +322,7 @@ export const EmployeeHelpdeskView: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* New Request Modal */}
       {showReqModal && (
@@ -245,12 +354,22 @@ export const EmployeeHelpdeskView: React.FC = () => {
                   onChange={(e) => setReqType(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-bold focus:bg-white focus:outline-none"
                 >
-                  <option value="PROFILE_UPDATE">Profile / Personal Detail Correction</option>
-                  <option value="DOCUMENT_REQUEST">Document Request (Bonafide / Experience)</option>
-                  <option value="EMPLOYMENT_VERIFICATION">Employment Verification</option>
-                  <option value="SALARY_CERTIFICATE">Salary Certificate / Loan Proof</option>
-                  <option value="LEAVE_ADJUSTMENT">Leave / Attendance Adjustment Inquiry</option>
-                  <option value="OTHER">Other Official Request</option>
+                  {requestTypes.length > 0 ? (
+                    requestTypes.map((t: any) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))
+                  ) : (
+                    <>
+                      <option value="PROFILE_UPDATE">Profile / Personal Detail Correction</option>
+                      <option value="DOCUMENT_REQUEST">Document Request (Bonafide / Experience)</option>
+                      <option value="EMPLOYMENT_VERIFICATION">Employment Verification</option>
+                      <option value="SALARY_CERTIFICATE">Salary Certificate / Loan Proof</option>
+                      <option value="LEAVE_ADJUSTMENT">Leave / Attendance Adjustment Inquiry</option>
+                      <option value="OTHER">Other Official Request</option>
+                    </>
+                  )}
                 </select>
               </div>
 

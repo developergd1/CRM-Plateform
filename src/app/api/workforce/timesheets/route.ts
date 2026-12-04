@@ -8,11 +8,20 @@ export async function GET(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    const { getTenantContext } = await import('@/lib/tenant');
+    const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
     const periodType = (searchParams.get('periodType') || 'MONTHLY') as 'DAILY' | 'WEEKLY' | 'MONTHLY';
     const periodIdentifier = searchParams.get('period') || new Date().toISOString().substring(0, 7);
-    const clientId = user.role === 'CLIENT' ? user.clientId : (searchParams.get('clientId') || undefined);
-    const employeeId = user.role === 'EMPLOYEE' ? user.employeeProfileId : (searchParams.get('employeeId') || undefined);
+    const clientId = user.role === 'CLIENT' ? (tenantContext?.clientDocId || user.clientId) : (searchParams.get('clientId') || undefined);
+    let employeeId = searchParams.get('employeeId') || undefined;
+    if (user.role === 'EMPLOYEE') {
+      const ownEmpId = user.employeeProfile?.id || user.employeeProfileId;
+      if (!ownEmpId) {
+        return NextResponse.json({ success: true, timesheets: [], periodIdentifier, periodType });
+      }
+      employeeId = ownEmpId;
+    }
 
     const timesheets = await calculateTimesheets({
       periodType,

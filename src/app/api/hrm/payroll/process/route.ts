@@ -14,16 +14,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden: Insufficient privileges to process payroll' }, { status: 403 });
     }
 
+    const { getTenantContext, checkModuleAccess } = await import('@/lib/tenant');
+    const moduleForbidden = checkModuleAccess(user, 'HRM');
+    if (moduleForbidden) return moduleForbidden;
+
+    const tenantContext = await getTenantContext(req);
     const body = await req.json();
     if (!body.periodId) {
       return NextResponse.json({ error: 'Missing periodId' }, { status: 400 });
     }
 
-    const processedPeriod = await processPayrollPeriod(body.periodId, {
-      id: user.id,
-      fullName: user.fullName || 'Payroll Specialist',
-      role: user.role,
-    });
+    const processedPeriod = await processPayrollPeriod(
+      body.periodId,
+      {
+        id: user.id,
+        fullName: user.fullName || 'Payroll Specialist',
+        role: user.role,
+      },
+      tenantContext?.clientDocId
+    );
 
     return NextResponse.json({
       success: true,

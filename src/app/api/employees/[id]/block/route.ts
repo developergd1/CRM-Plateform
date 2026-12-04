@@ -117,6 +117,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       status: 'SUCCESS',
     });
 
+    try {
+      const { sendMultiNotifications } = await import('@/lib/notifications');
+      await sendMultiNotifications([employee.clientId, 'ADMIN'], {
+        title: `Employee Blocked: ${employee.fullName}`,
+        message: `${employee.fullName} (${employee.employeeId}) was blocked by ${user.fullName || user.role}. Reason: ${reason}`,
+        category: 'SECURITY',
+        entityType: 'EMPLOYEE',
+        entityId: employee.id,
+        actionUrl: '/client?tab=employees',
+      });
+    } catch {}
+
     return NextResponse.json({
       success: true,
       message: `Employee ${employee.employeeId} (${employee.fullName}) has been BLOCKED. All login access and active sessions revoked.`,

@@ -408,43 +408,49 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Create Employee record
-    const newEmployee = await prisma.employee.create({
-      data: {
-        employeeId: newEmployeeId,
-        userId: newUser.id,
-        clientId: targetClientId,
-        fullName: cleanFullName,
-        fatherMotherName: fatherMotherName ? fatherMotherName.trim() : null,
-        dob: dob ? new Date(dob) : null,
-        gender: gender || 'Not Specified',
-        phone: cleanPhone,
-        personalEmail: generatedEmail,
-        panNumber: panNumber ? panNumber.trim().toUpperCase() : null,
-        panMasked: panNumber ? maskPAN(panNumber.trim().toUpperCase()) : null,
-        aadhaarMasked: aadharNumber ? aadharNumber.trim() : null,
-        address: finalAddress,
-        emergencyContact: emergencyContact ? emergencyContact.trim() : null,
-        emergencyName: emergencyName ? emergencyName.trim() : null,
-        departmentName: departmentName.trim(),
-        designation: designation.trim(),
-        jobLocation: jobLocation.trim(),
-        location: jobLocation.trim(),
-        joiningDate: joiningDate ? new Date(joiningDate) : new Date(),
-        employmentType: employmentType || 'Full-Time',
-        shiftStartTime: shiftStartTime || '10:00',
-        shiftEndTime: shiftEndTime || '19:00',
-        status: 'ACTIVE',
-        isBlocked: false,
-        remarks: remarks ? remarks.trim() : null,
-        createdBy: `${user.fullName} (${user.employeeId || user.clientId || user.role})`,
-        updatedBy: `${user.fullName} (${user.employeeId || user.clientId || user.role})`,
-      },
-      include: {
-        client: true,
-        user: true,
-      },
-    });
+    // Create Employee record (roll back User if Employee creation fails to prevent orphan accounts)
+    let newEmployee;
+    try {
+      newEmployee = await prisma.employee.create({
+        data: {
+          employeeId: newEmployeeId,
+          userId: newUser.id,
+          clientId: targetClientId,
+          fullName: cleanFullName,
+          fatherMotherName: fatherMotherName ? fatherMotherName.trim() : null,
+          dob: dob ? new Date(dob) : null,
+          gender: gender || 'Not Specified',
+          phone: cleanPhone,
+          personalEmail: generatedEmail,
+          panNumber: panNumber ? panNumber.trim().toUpperCase() : null,
+          panMasked: panNumber ? maskPAN(panNumber.trim().toUpperCase()) : null,
+          aadhaarMasked: aadharNumber ? aadharNumber.trim() : null,
+          address: finalAddress,
+          emergencyContact: emergencyContact ? emergencyContact.trim() : null,
+          emergencyName: emergencyName ? emergencyName.trim() : null,
+          departmentName: departmentName.trim(),
+          designation: designation.trim(),
+          jobLocation: jobLocation.trim(),
+          location: jobLocation.trim(),
+          joiningDate: joiningDate ? new Date(joiningDate) : new Date(),
+          employmentType: employmentType || 'Full-Time',
+          shiftStartTime: shiftStartTime || '10:00',
+          shiftEndTime: shiftEndTime || '19:00',
+          status: 'ACTIVE',
+          isBlocked: false,
+          remarks: remarks ? remarks.trim() : null,
+          createdBy: `${user.fullName} (${user.employeeId || user.clientId || user.role})`,
+          updatedBy: `${user.fullName} (${user.employeeId || user.clientId || user.role})`,
+        },
+        include: {
+          client: true,
+          user: true,
+        },
+      });
+    } catch (empErr) {
+      await prisma.user.delete({ where: { id: newUser.id } }).catch(() => {});
+      throw empErr;
+    }
 
     // Clean up draft if one was used
     if (data.draftId) {

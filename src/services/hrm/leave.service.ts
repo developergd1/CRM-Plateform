@@ -1,5 +1,6 @@
 import { prisma, resolveEmployeeObjectId, isValidObjectId } from '@/lib/prisma';
 import { logAuditEvent } from '@/lib/audit';
+import { getHolidays } from '@/lib/services/ems-service';
 
 export async function ensureDefaultLeaveTypes() {
   const count = await prisma.leaveType.count();
@@ -175,7 +176,14 @@ export interface ApplyLeaveInput {
 
 export async function applyLeave(input: ApplyLeaveInput, user: { id: string; email: string; fullName: string }) {
   const resolvedEmpId = await resolveEmployeeObjectId(input.employeeId) || input.employeeId;
-  const numDays = Number(input.totalDays || input.days) || 1;
+  const numDays = Number(input.totalDays ?? input.days ?? 1);
+  if (!Number.isFinite(numDays) || numDays <= 0) {
+    throw new Error('Leave duration must be greater than 0 days.');
+  }
+  if (input.endDate < input.startDate) {
+    throw new Error('Leave end date cannot be earlier than start date.');
+  }
+  const leaveYear = new Date(`${input.startDate}T00:00:00`).getFullYear() || new Date().getFullYear();
 
   // Find leave type
   let leaveTypeName = 'CASUAL';
@@ -208,7 +216,7 @@ export async function applyLeave(input: ApplyLeaveInput, user: { id: string; ema
 
   // 2. Check balance sufficiency if not an unpaid leave type
   if (lt && !lt.policies.some(p => p.isUnpaid)) {
-    const balances = await getEmployeeLeaveBalances(resolvedEmpId);
+    const balances = await getEmployeeLeaveBalances(resolvedEmpId, leaveYear);
     const targetBal = balances.find(b => b.leaveTypeId === leaveTypeId || b.leaveType?.code === leaveTypeName);
     if (targetBal && targetBal.availableDays < numDays) {
       throw new Error(`Insufficient leave balance. Available: ${targetBal.availableDays} days, Requested: ${numDays} days`);
@@ -304,7 +312,7 @@ export async function approveLeaveApplication(
 
     if (lt) {
       // Find or create employee leave balance
-      const currentYear = new Date().getFullYear();
+      const currentYear = new Date(`${application.startDate}T00:00:00`).getFullYear() || new Date().getFullYear();
       let policy = lt.policies[0];
       if (policy) {
         let bal = await prisma.leaveBalance.findFirst({
@@ -424,40 +432,75 @@ export async function calculateEmployeeLopDays(employeeId: string, month: number
   const monthStartStr = `${year}-${monthStr}-01`;
   const monthEndStr = `${year}-${monthStr}-${String(daysInMonth).padStart(2, '0')}`;
 
-  // 1. Fetch approved unpaid leaves that overlap with this month
-  const approvedUnpaid = await prisma.leaveRequest.findMany({
+  const emp = await prisma.employee.findUnique({
+    where: { id: resolved },
+    select: { id: true, clientId: true, joiningDate: true },
+  });
+
+  // Resolve configured weekly working days for this client (default Mon-Fri)
+  let workDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  try {
+    const cfg = await prisma.hrmConfiguration.findFirst({
+      where: emp?.clientId ? { clientId: emp.clientId } : { clientId: null },
+    });
+    if (cfg) {
+      const rawCfg = (await prisma.$runCommandRaw({
+        find: 'HrmConfiguration',
+        filter: { _id: { $oid: cfg.id } },
+        limit: 1,
+      })) as any;
+      const doc = rawCfg?.cursor?.firstBatch?.[0];
+      if (doc?.orgMeta) {
+        const meta = typeof doc.orgMeta === 'string' ? JSON.parse(doc.orgMeta) : doc.orgMeta;
+        if (Array.isArray(meta?.workDays) && meta.workDays.length > 0) {
+          workDays = meta.workDays;
+        }
+      }
+    }
+  } catch {
+    // fallback to Mon-Fri
+  }
+
+  const workDaySet = new Set(workDays.map((d) => d.toLowerCase()));
+  const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+  // 1. Fetch all approved leaves overlapping this month (both paid and unpaid)
+  const approvedLeaves = await prisma.leaveRequest.findMany({
     where: {
       employeeId: resolved,
-      leaveType: { in: ['UNPAID', 'LOP'] },
       status: 'APPROVED',
       startDate: { lte: monthEndStr },
       endDate: { gte: monthStartStr },
     },
   });
 
-  let lopDays = 0;
-  const coveredDates = new Set<string>();
+  const paidLeaveDates = new Set<string>();
+  const unpaidLeaveWeights = new Map<string, number>();
 
-  for (const app of approvedUnpaid) {
+  for (const app of approvedLeaves) {
     const effStart = app.startDate > monthStartStr ? app.startDate : monthStartStr;
     const effEnd = app.endDate < monthEndStr ? app.endDate : monthEndStr;
+    const startD = new Date(`${effStart}T00:00:00`);
+    const endD = new Date(`${effEnd}T00:00:00`);
+    const isUnpaid = app.leaveType === 'UNPAID' || app.leaveType === 'LOP';
+    const dayWeight = app.startDate === app.endDate && app.totalDays === 0.5 ? 0.5 : 1;
 
-    const startD = new Date(effStart);
-    const endD = new Date(effEnd);
-    const daysInOverlap = Math.max(0, Math.round((endD.getTime() - startD.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-
-    // Track covered individual date strings
     const cur = new Date(startD);
     while (cur <= endD) {
-      coveredDates.add(cur.toISOString().split('T')[0]);
+      const dStr = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+      if (isUnpaid) {
+        unpaidLeaveWeights.set(dStr, Math.max(unpaidLeaveWeights.get(dStr) || 0, dayWeight));
+      } else {
+        paidLeaveDates.add(dStr);
+      }
       cur.setDate(cur.getDate() + 1);
     }
-
-    const effectiveDays = Math.min(app.totalDays, daysInOverlap);
-    lopDays += effectiveDays;
   }
 
-  // 2. Fetch biometric Attendance records to integrate unexcused absences and half-days
+  const holidays = await getHolidays({ year, clientId: emp?.clientId || undefined });
+  const holidayDates = new Set(holidays.map((h) => h.date));
+
+  // 2. Fetch biometric Attendance records for this month
   const attendanceRecords = await prisma.attendance.findMany({
     where: {
       employeeId: resolved,
@@ -465,15 +508,48 @@ export async function calculateEmployeeLopDays(employeeId: string, month: number
     },
   });
 
+  const attByDate = new Map<string, string>();
   for (const att of attendanceRecords) {
-    if (coveredDates.has(att.date)) continue; // avoid double counting if approved unpaid leave was logged
+    attByDate.set(att.date, att.status);
+  }
 
-    if (att.status === 'ABSENT') {
+  // Determine elapsed days in the month up to today (if current month) or full month (if past)
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const joiningStr = emp?.joiningDate
+    ? new Date(emp.joiningDate).toISOString().split('T')[0]
+    : monthStartStr;
+
+  let lopDays = 0;
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateStr = `${year}-${monthStr}-${String(day).padStart(2, '0')}`;
+    if (dateStr > todayStr) break; // do not penalize future days not yet elapsed
+    if (dateStr < joiningStr) continue; // employee had not joined yet
+
+    const dt = new Date(`${dateStr}T00:00:00`);
+    const dayName = dayNames[dt.getDay()];
+    const isWorkingDay = workDaySet.has(dayName);
+
+    const attStatus = attByDate.get(dateStr);
+    if (attStatus) {
+      if (attStatus === 'ABSENT') {
+        lopDays += 1;
+      } else if (attStatus === 'HALF_DAY') {
+        lopDays += 0.5;
+      }
+      continue;
+    }
+
+    if (!isWorkingDay || holidayDates.has(dateStr)) continue; // weekend / off day / holiday
+
+    if (unpaidLeaveWeights.has(dateStr)) {
+      lopDays += unpaidLeaveWeights.get(dateStr) || 1;
+    } else if (paidLeaveDates.has(dateStr)) {
+      // covered by approved paid leave
+    } else {
+      // Scheduled working day with NO attendance punch and NO approved paid leave
       lopDays += 1;
-      coveredDates.add(att.date);
-    } else if (att.status === 'HALF_DAY') {
-      lopDays += 0.5;
-      coveredDates.add(att.date);
     }
   }
 

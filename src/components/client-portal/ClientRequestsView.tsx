@@ -175,7 +175,7 @@ export const ClientRequestsView: React.FC = () => {
                 </span>
               )}
             </div>
-            <p className="subtitle-interactive-hover text-xs text-slate-500 mt-0.5 font-medium">
+            <p className="subtitle-interactive-hover text-sm text-slate-600 mt-0.5 font-medium">
               Review, verify, and resolve self-service password reset requests from your enrolled employees
             </p>
           </div>
@@ -184,9 +184,9 @@ export const ClientRequestsView: React.FC = () => {
         <button
           onClick={fetchRequests}
           disabled={loading}
-          className="interactive-btn-hover flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition shadow-sm self-start sm:self-auto cursor-pointer"
+          className="interactive-btn-hover flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-300/80 text-slate-800 text-sm font-bold transition shadow-sm self-start sm:self-auto cursor-pointer"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-amber-600' : 'text-slate-600'}`} />
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-amber-600' : 'text-slate-600'}`} />
           <span>Refresh Queue</span>
         </button>
       </div>
@@ -201,7 +201,7 @@ export const ClientRequestsView: React.FC = () => {
             </div>
           </div>
           <div className="text-3xl font-black text-amber-700 mt-2 font-mono">{pendingCount}</div>
-          <div className="text-[11px] text-amber-600/80 font-semibold mt-1">Requires your authorization</div>
+          <div className="text-xs text-amber-700/80 font-semibold mt-1">Requires your authorization</div>
         </div>
 
         <div className="card-premium interactive-box-hover bg-white border border-emerald-200 rounded-3xl p-5 shadow-sm">
@@ -212,18 +212,18 @@ export const ClientRequestsView: React.FC = () => {
             </div>
           </div>
           <div className="text-3xl font-black text-emerald-700 mt-2 font-mono">{resolvedCount}</div>
-          <div className="text-[11px] text-emerald-600/80 font-semibold mt-1">Credentials safely updated</div>
+          <div className="text-xs text-emerald-700/80 font-semibold mt-1">Credentials safely updated</div>
         </div>
 
         <div className="card-premium interactive-box-hover bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-500">Total Security Tickets</span>
+            <span className="text-xs font-black uppercase tracking-wider text-slate-600">Total Security Tickets</span>
             <div className="w-9 h-9 rounded-xl bg-teal-50 text-growth-teal flex items-center justify-center font-bold">
               <ShieldCheck className="w-4 h-4" />
             </div>
           </div>
           <div className="text-3xl font-black text-slate-900 mt-2 font-mono">{requests.length}</div>
-          <div className="text-[11px] text-slate-400 font-semibold mt-1">Complete audit history</div>
+          <div className="text-xs text-slate-600 font-semibold mt-1">Complete audit history</div>
         </div>
       </div>
 
@@ -271,37 +271,37 @@ export const ClientRequestsView: React.FC = () => {
       {/* Filter & Search Bar */}
       <div className="panel-premium flex flex-col sm:flex-row items-center gap-3 bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
         <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search by employee name, employee ID, phone, email..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+            className="w-full bg-slate-50 border border-slate-300/80 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
 
         <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 w-full sm:w-auto justify-center sm:justify-start">
           <button
             onClick={() => setStatusFilter('ALL')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-              statusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+            className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+              statusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             All ({requests.length})
           </button>
           <button
             onClick={() => setStatusFilter('PENDING')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-              statusFilter === 'PENDING' ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-500 hover:text-slate-800'
+            className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+              statusFilter === 'PENDING' ? 'bg-amber-500 text-slate-950 font-black shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             Pending ({pendingCount})
           </button>
           <button
             onClick={() => setStatusFilter('RESOLVED')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-              statusFilter === 'RESOLVED' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'
+            className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+              statusFilter === 'RESOLVED' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             Resolved ({resolvedCount})
@@ -312,18 +312,18 @@ export const ClientRequestsView: React.FC = () => {
       {/* Requests Table */}
       <div className="panel-premium bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-card">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider border-b border-slate-200 font-mono font-bold">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-100/80 text-slate-700 uppercase text-xs tracking-wider border-b border-slate-200 font-mono font-bold">
               <tr>
-                <th className="py-3.5 px-4">Request Date & Time</th>
-                <th className="py-3.5 px-4">Employee Details</th>
-                <th className="py-3.5 px-4">Contact Info</th>
-                <th className="py-3.5 px-4">Reason / Notes</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Action</th>
+                <th className="py-4 px-4">Request Date &amp; Time</th>
+                <th className="py-4 px-4">Employee Details</th>
+                <th className="py-4 px-4">Contact Info</th>
+                <th className="py-4 px-4">Reason / Notes</th>
+                <th className="py-4 px-4">Status</th>
+                <th className="py-4 px-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-sans text-slate-700">
+            <tbody className="divide-y divide-slate-100 font-sans text-slate-800">
               {loading ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">

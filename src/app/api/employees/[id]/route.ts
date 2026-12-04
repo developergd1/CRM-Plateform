@@ -305,7 +305,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const updated = await prisma.employee.update({
       where: { id: existing.id },
       data: {
-        ...(clientId !== undefined ? { clientId: clientId || null } : {}),
+        ...(isAdmin && clientId !== undefined ? { clientId: clientId || null } : {}),
         ...(fullName ? { fullName: fullName.trim() } : {}),
         ...(fatherMotherName !== undefined ? { fatherMotherName: fatherMotherName ? fatherMotherName.trim() : null } : {}),
         ...(dob !== undefined ? { dob: dob ? new Date(dob) : null } : {}),

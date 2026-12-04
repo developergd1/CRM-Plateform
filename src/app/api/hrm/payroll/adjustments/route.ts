@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { isAdminOrHR } from '@/lib/rbac';
 import { createPayrollAdjustment, getPayrollAdjustments } from '@/services/hrm/adjustment.service';
-import { getTenantContext } from '@/lib/tenant';
+import { getTenantContext, assertEmployeeInTenant } from '@/lib/tenant';
 
 export async function GET(req: NextRequest) {
   try {
@@ -34,12 +34,16 @@ export async function POST(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (!isAdminOrHR(user.role)) {
-      return NextResponse.json({ error: 'Forbidden: Creating payroll adjustments requires HR or Admin role' }, { status: 403 });
+    if (!isAdminOrHR(user.role) && user.role !== 'CLIENT') {
+      return NextResponse.json({ error: 'Forbidden: Creating payroll adjustments requires HR, Client, or Admin role' }, { status: 403 });
     }
 
     const tenantContext = await getTenantContext(req);
     const body = await req.json();
+
+    if (tenantContext?.clientDocId && body.employeeId && !(await assertEmployeeInTenant(body.employeeId, tenantContext.clientDocId))) {
+      return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization' }, { status: 403 });
+    }
 
     const adjustment = await createPayrollAdjustment(
       {

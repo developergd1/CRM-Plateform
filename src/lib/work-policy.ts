@@ -34,6 +34,34 @@ export const DEFAULT_WORK_POLICY: WorkPolicyConfig = {
   autoCheckoutTime: '23:59',
 };
 
+export function deriveHoursFromShift(
+  shiftStart?: string | null,
+  shiftEnd?: string | null
+): { requiredDailyHours: number; halfDayThresholdHours: number } | null {
+  if (
+    !shiftStart ||
+    !shiftEnd ||
+    shiftStart === 'FLEXIBLE' ||
+    shiftEnd === 'FLEXIBLE' ||
+    shiftStart === 'NONE' ||
+    shiftEnd === 'NONE' ||
+    !shiftStart.includes(':') ||
+    !shiftEnd.includes(':')
+  ) {
+    return null;
+  }
+  const [sH, sM] = shiftStart.split(':').map(Number);
+  const [eH, eM] = shiftEnd.split(':').map(Number);
+  if (Number.isNaN(sH) || Number.isNaN(sM) || Number.isNaN(eH) || Number.isNaN(eM)) {
+    return null;
+  }
+  let diffMins = eH * 60 + eM - (sH * 60 + sM);
+  if (diffMins <= 0) diffMins += 24 * 60; // overnight shift support
+  const requiredDailyHours = Number((diffMins / 60).toFixed(2));
+  const halfDayThresholdHours = Number((requiredDailyHours * 0.5).toFixed(2));
+  return { requiredDailyHours, halfDayThresholdHours };
+}
+
 /**
  * Resolves the effective policy following hierarchy:
  * Employee Override -> Client Policy -> Global Policy -> Default Fallback
@@ -66,11 +94,17 @@ export async function getEffectiveWorkPolicy(options?: {
       });
       if (empSetting?.value) {
         const parsed = JSON.parse(empSetting.value);
+        const effStart = empShiftStart || parsed.shiftStartTime || DEFAULT_WORK_POLICY.shiftStartTime;
+        const effEnd = empShiftEnd || parsed.shiftEndTime || DEFAULT_WORK_POLICY.shiftEndTime;
+        const derived = deriveHoursFromShift(effStart, effEnd);
         return {
           ...DEFAULT_WORK_POLICY,
           ...parsed,
-          shiftStartTime: empShiftStart || parsed.shiftStartTime || DEFAULT_WORK_POLICY.shiftStartTime,
-          shiftEndTime: empShiftEnd || parsed.shiftEndTime || DEFAULT_WORK_POLICY.shiftEndTime,
+          shiftStartTime: effStart,
+          shiftEndTime: effEnd,
+          requiredDailyHours: derived?.requiredDailyHours ?? parsed.requiredDailyHours ?? DEFAULT_WORK_POLICY.requiredDailyHours,
+          minFullDayHours: derived?.requiredDailyHours ?? parsed.minFullDayHours ?? DEFAULT_WORK_POLICY.minFullDayHours,
+          halfDayThresholdHours: derived?.halfDayThresholdHours ?? parsed.halfDayThresholdHours ?? DEFAULT_WORK_POLICY.halfDayThresholdHours,
           idleThresholdMinutes: parsed.idleThresholdMinutes || Math.floor((parsed.idleThresholdSeconds || 300) / 60),
         };
       }
@@ -85,10 +119,17 @@ export async function getEffectiveWorkPolicy(options?: {
             basePolicy = { ...DEFAULT_WORK_POLICY, ...JSON.parse(clientSetting.value) };
           }
         }
+        const effStart = empShiftStart || basePolicy.shiftStartTime;
+        const effEnd = empShiftEnd || basePolicy.shiftEndTime;
+        const derived = deriveHoursFromShift(effStart, effEnd);
+
         return {
           ...basePolicy,
-          shiftStartTime: empShiftStart || basePolicy.shiftStartTime,
-          shiftEndTime: empShiftEnd || basePolicy.shiftEndTime,
+          shiftStartTime: effStart,
+          shiftEndTime: effEnd,
+          requiredDailyHours: derived?.requiredDailyHours ?? basePolicy.requiredDailyHours,
+          minFullDayHours: derived?.requiredDailyHours ?? basePolicy.minFullDayHours,
+          halfDayThresholdHours: derived?.halfDayThresholdHours ?? basePolicy.halfDayThresholdHours,
         };
       }
     }

@@ -103,7 +103,9 @@ export async function GET(req: NextRequest) {
           ) {
             if (n.entityType === 'TASK') safeUrl = '/employee?tab=tasks';
             else if (n.entityType === 'LEAVE') safeUrl = '/employee?tab=leave';
-            else if (n.entityType === 'ATTENDANCE') safeUrl = '/employee?tab=attendance';
+            else if (n.entityType === 'ATTENDANCE' || n.entityType === 'REGULARIZATION') safeUrl = '/employee?tab=attendance';
+            else if (n.entityType === 'PAYROLL') safeUrl = '/employee?tab=payroll';
+            else if (n.entityType === 'HR_REQUEST' || n.entityType === 'HELPDESK') safeUrl = '/employee?tab=helpdesk';
             else safeUrl = '/employee';
           } else if (safeUrl.startsWith('/employee/attendance?tab=work-regularization')) {
             safeUrl = '/employee?tab=attendance';
@@ -113,6 +115,9 @@ export async function GET(req: NextRequest) {
             if (n.entityType === 'TASK') safeUrl = '/client?tab=tasks';
             else if (n.entityType === 'LEAVE') safeUrl = '/client?tab=leave';
             else if (n.entityType === 'ATTENDANCE' || n.entityType === 'REGULARIZATION') safeUrl = '/client?tab=attendance';
+            else if (n.entityType === 'PAYROLL') safeUrl = '/client?tab=hrm-payroll';
+            else if (n.entityType === 'HR_REQUEST' || n.entityType === 'HELPDESK') safeUrl = '/client?tab=hrm-helpdesk';
+            else if (n.entityType === 'RECRUITMENT') safeUrl = '/client?tab=hrm-recruitment';
             else if (n.entityType === 'EMPLOYEE') safeUrl = '/client?tab=employees';
             else safeUrl = '/client';
           }

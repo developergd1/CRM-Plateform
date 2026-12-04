@@ -47,7 +47,6 @@ const ADMIN_PERMISSIONS: PermissionOption[] = [
   { key: 'hrm-lifecycle', label: 'Staff Lifecycle & 360 View', description: '9-stage Kanban lifecycle, employee 360, and probation tracking', category: 'Human Resources (HRM)' },
   { key: 'hrm-recruitment', label: 'Recruitment & Job Openings (ATS)', description: 'Job requisition, candidate tracking, and hiring pipelines', category: 'Human Resources (HRM)' },
   { key: 'hrm-payroll', label: 'Payroll & Salary Compliance', description: 'Salary calculations, payslips, deductions, and finalization', category: 'Human Resources (HRM)' },
-  { key: 'hrm-performance', label: 'PMS & OKR Performance Reviews', description: 'Quarterly appraisals, OKRs, goals, and feedback loops', category: 'Human Resources (HRM)' },
   { key: 'hrm-helpdesk', label: 'Employee HR Helpdesk', description: 'Internal staff grievance handling, tickets, and inquiries', category: 'Human Resources (HRM)' },
   { key: 'hrm-organization', label: 'Organization Units & Departments', description: 'Manage corporate hierarchy, departments, and designations', category: 'Human Resources (HRM)' },
   { key: 'hrm-workflows', label: 'Workflow & Automation Engine', description: 'Custom multi-tier approval chains and business rules', category: 'Human Resources (HRM)' },
@@ -67,7 +66,6 @@ const CLIENT_PERMISSIONS: PermissionOption[] = [
   { key: 'onboarding', label: 'Employee Onboarding Wizard', description: '8-step enterprise employee provisioning and activation', category: 'Core Workforce (EMS)' },
   { key: 'attendance', label: 'Attendance & Timesheets', description: 'View staff check-ins, punch history, and timesheet reports', category: 'Core Workforce (EMS)' },
   { key: 'tasks', label: 'Tasks & Follow-ups', description: 'Assign tasks to workforce and track completion status', category: 'Core Workforce (EMS)' },
-  { key: 'documents', label: 'Employee Documents Vault', description: 'Access uploaded KYC files, contracts, and certificates', category: 'Core Workforce (EMS)' },
   { key: 'requests', label: 'Password Reset Requests', description: 'View and approve employee credentials reset requests', category: 'Core Workforce (EMS)' },
   { key: 'history', label: 'Security & Block History', description: 'View employee security status logs and block records', category: 'Core Workforce (EMS)' },
 
@@ -76,7 +74,6 @@ const CLIENT_PERMISSIONS: PermissionOption[] = [
   { key: 'hrm-lifecycle', label: 'Staff Lifecycle & 360 View', description: 'Staff progression, lifecycle stages, and 360 employee dossiers', category: 'Human Resources (HRM)' },
   { key: 'hrm-recruitment', label: 'Recruitment & Job Openings (ATS)', description: 'Create job postings, review applicant resumes, and track hires', category: 'Human Resources (HRM)' },
   { key: 'hrm-payroll', label: 'Payroll & Compensation', description: 'Review monthly payroll sheets, compensation, and salary breakdowns', category: 'Human Resources (HRM)' },
-  { key: 'hrm-performance', label: 'Performance & OKR Reviews', description: 'Conduct performance evaluations, set OKRs, and track ratings', category: 'Human Resources (HRM)' },
   { key: 'hrm-helpdesk', label: 'Employee Helpdesk & Tickets', description: 'Handle employee support tickets, queries, and leave issues', category: 'Human Resources (HRM)' },
   { key: 'hrm-organization', label: 'Organization Units & Structure', description: 'View and configure organization departments and designations', category: 'Human Resources (HRM)' },
 
@@ -181,7 +178,12 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.invitation) {
+        setErrorMessage(data?.error || 'Failed to create invitation');
+        return;
+      }
+
       const resolveInviteUrl = (url?: string | null, token?: string | null) => {
         const t = token || (url && url.includes('token=') ? url.split('token=')[1].split('&')[0] : '');
         const origin = typeof window !== 'undefined' ? window.location.origin : 'https://growthindia.co';
@@ -241,7 +243,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white border border-slate-200 w-full max-w-2xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="bg-white border border-slate-200 w-full max-w-3xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -249,15 +251,12 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
               <UserPlus className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <span>{inviterRole === 'ADMIN' ? 'Admin Account Sharing & Invite' : 'Client Team Member Invite'}</span>
-                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-growth-teal border border-teal-200">
+                <span className="text-xs uppercase font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-growth-teal border border-teal-200">
                   Granular RBAC
                 </span>
               </h2>
-              <p className="text-xs text-slate-500">
-                Invite team members with custom permissions without sharing your password.
-              </p>
             </div>
           </div>
           <button
@@ -370,7 +369,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
               {/* Member Details */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
+                  <label className="text-xs font-bold text-slate-800">
                     Full Name <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -379,12 +378,12 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                     placeholder="e.g. Rahul Sharma"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full bg-white border border-slate-300 focus:border-growth-teal focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none transition-all shadow-sm"
+                    className="w-full bg-white border border-slate-300 focus:border-growth-teal focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all shadow-sm"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
+                  <label className="text-xs font-bold text-slate-800">
                     Email Address <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -393,12 +392,12 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                     placeholder="e.g. rahul@company.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-white border border-slate-300 focus:border-growth-teal focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none transition-all shadow-sm"
+                    className="w-full bg-white border border-slate-300 focus:border-growth-teal focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all shadow-sm"
                   />
                 </div>
 
                 <div className="sm:col-span-2 space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
+                  <label className="text-xs font-bold text-slate-800">
                     Designation / Title (Optional)
                   </label>
                   <input
@@ -406,7 +405,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                     placeholder={inviterRole === 'ADMIN' ? 'e.g. Assistant Operations Manager' : 'e.g. Project Lead / Operations'}
                     value={designation}
                     onChange={(e) => setDesignation(e.target.value)}
-                    className="w-full bg-white border border-slate-300 focus:border-growth-teal focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none transition-all shadow-sm"
+                    className="w-full bg-white border border-slate-300 focus:border-growth-teal focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all shadow-sm"
                   />
                 </div>
               </div>
@@ -415,48 +414,45 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
               <div className="space-y-3 pt-3 border-t border-slate-200">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5 text-growth-teal" />
+                    <label className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                      <Shield className="w-4 h-4 text-growth-teal" />
                       <span>Delegated Permissions Matrix</span>
                     </label>
-                    <p className="text-[11px] text-slate-500">
-                      The invited person can ONLY view and interact with checked features.
-                    </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5 text-[11px] flex-wrap">
+                  <div className="flex items-center gap-1.5 text-xs flex-wrap">
                     <button
                       type="button"
                       onClick={handleSelectAll}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors font-semibold border border-slate-200 cursor-pointer"
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors font-semibold border border-slate-200 cursor-pointer"
                     >
                       Select All
                     </button>
                     <button
                       type="button"
                       onClick={handlePresetHrmOnly}
-                      className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg transition-colors font-bold border border-teal-200 cursor-pointer"
+                      className="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg transition-colors font-bold border border-teal-200 cursor-pointer"
                     >
                       Full HRM
                     </button>
                     <button
                       type="button"
                       onClick={handlePresetEmsOnly}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors font-semibold border border-slate-200 cursor-pointer"
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors font-semibold border border-slate-200 cursor-pointer"
                     >
                       Workforce EMS
                     </button>
                     <button
                       type="button"
                       onClick={handlePresetReadOnly}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors font-semibold border border-slate-200 cursor-pointer"
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors font-semibold border border-slate-200 cursor-pointer"
                     >
                       View Only
                     </button>
                     <button
                       type="button"
                       onClick={handleSelectNone}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition-colors font-semibold border border-slate-200 cursor-pointer"
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors font-semibold border border-slate-200 cursor-pointer"
                     >
                       Clear
                     </button>
@@ -466,11 +462,11 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                 {/* Categories & Checkboxes */}
                 <div className="space-y-4">
                   {categories.map((category) => (
-                    <div key={category} className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
-                      <h4 className="text-[11px] font-bold text-growth-teal uppercase tracking-wider">
+                    <div key={category} className="bg-slate-50/70 border border-slate-200 rounded-xl p-4 space-y-3">
+                      <h4 className="text-xs font-extrabold text-growth-teal uppercase tracking-wider">
                         {category}
                       </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch">
                         {permissionsList
                           .filter((p) => p.category === category)
                           .map((perm) => {
@@ -479,13 +475,13 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                               <div
                                 key={perm.key}
                                 onClick={() => togglePermission(perm.key)}
-                                className={`p-2.5 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 select-none ${
+                                className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 select-none h-full ${
                                   isChecked
                                     ? 'bg-teal-50/80 border-teal-300 text-slate-900 shadow-sm'
-                                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50/60'
+                                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50/60'
                                 }`}
                               >
-                                <div className="mt-0.5 text-growth-teal">
+                                <div className="mt-0.5 text-growth-teal shrink-0">
                                   {isChecked ? (
                                     <CheckSquare className="w-4 h-4 text-growth-teal fill-teal-100" />
                                   ) : (
@@ -493,12 +489,12 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                                   )}
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="text-xs font-semibold leading-tight flex items-center gap-1">
-                                    <span className={isChecked ? 'text-teal-950 font-bold' : 'text-slate-800'}>
+                                  <div className="text-sm font-semibold leading-tight flex items-center gap-1">
+                                    <span className={isChecked ? 'text-teal-950 font-bold' : 'text-slate-900'}>
                                       {perm.label}
                                     </span>
                                   </div>
-                                  <p className={`text-[10px] leading-normal mt-0.5 ${isChecked ? 'text-teal-700' : 'text-slate-500'}`}>
+                                  <p className={`text-xs leading-normal mt-1 ${isChecked ? 'text-teal-800' : 'text-slate-600'}`}>
                                     {perm.description}
                                   </p>
                                 </div>

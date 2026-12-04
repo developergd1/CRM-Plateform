@@ -4,11 +4,14 @@ import { getSessionUser } from '@/lib/auth';
 import { isAdminOrHR } from '@/lib/rbac';
 import { maskPAN } from '@/lib/audit';
 import { getLifecycleEvents, calculateTimesheets } from '@/lib/services/ems-service';
+import { syncAutoAbsentAttendance } from '@/services/hrm/attendance-sync.service';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    await syncAutoAbsentAttendance({ employeeId: params.id });
 
     const employee = await prisma.employee.findFirst({
       where: getEmployeeLookup(params.id),

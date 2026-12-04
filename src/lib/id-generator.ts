@@ -276,11 +276,27 @@ export async function generateLoanNumber(): Promise<string> {
 }
 
 export async function generatePayslipNumber(year: number, month: number): Promise<string> {
-  const count = await prisma.payslip.count({
-    where: { periodCode: `PAY-${year}-${String(month).padStart(2, '0')}` },
+  const prefix = `PSL-${year}-${String(month).padStart(2, '0')}-`;
+  const latest = await prisma.payslip.findFirst({
+    where: { payslipNumber: { startsWith: prefix } },
+    orderBy: { payslipNumber: 'desc' },
+    select: { payslipNumber: true },
   });
-  const nextNum = count + 1;
-  return `PSL-${year}-${String(month).padStart(2, '0')}-${String(nextNum).padStart(5, '0')}`;
+
+  let nextNum = 1;
+  if (latest?.payslipNumber) {
+    const parsed = parseInt(latest.payslipNumber.slice(prefix.length), 10);
+    if (!Number.isNaN(parsed)) {
+      nextNum = parsed + 1;
+    }
+  }
+
+  let candidate = `${prefix}${String(nextNum).padStart(5, '0')}`;
+  while (await prisma.payslip.findUnique({ where: { payslipNumber: candidate }, select: { id: true } })) {
+    nextNum++;
+    candidate = `${prefix}${String(nextNum).padStart(5, '0')}`;
+  }
+  return candidate;
 }
 
 export async function generatePolicyCode(): Promise<string> {

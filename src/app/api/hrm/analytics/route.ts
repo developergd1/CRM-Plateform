@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSessionUser } from '@/lib/auth';
+import { getTenantContext } from '@/lib/tenant';
 import { hrmStore } from '@/lib/hrmStore';
 
 export async function GET(req: NextRequest) {
   try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
-    const tenantId = searchParams.get('tenantId') || 'ten-growth-india';
+    const tenantId = tenantContext?.clientDocId || searchParams.get('tenantId') || 'ten-growth-india';
 
     const tenant = hrmStore.tenants.find((t) => t.id === tenantId) || hrmStore.tenants[0];
     const employees = hrmStore.employees.filter((e) => e.tenantId === tenantId);

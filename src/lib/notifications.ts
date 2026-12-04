@@ -5,7 +5,7 @@ export interface SendNotificationParams {
   title: string;
   message: string;
   category: 'OPERATIONS' | 'WORKFORCE' | 'SECURITY' | 'ATTENDANCE' | 'SYSTEM';
-  entityType?: 'TASK' | 'CLIENT' | 'EMPLOYEE' | 'LEAVE' | 'REGULARIZATION' | 'ATTENDANCE' | 'AUTH';
+  entityType?: 'TASK' | 'CLIENT' | 'EMPLOYEE' | 'LEAVE' | 'REGULARIZATION' | 'ATTENDANCE' | 'AUTH' | 'HR_REQUEST' | 'HELPDESK' | 'PAYROLL' | 'RECRUITMENT';
   entityId?: string | null;
   actionUrl?: string | null;
 }

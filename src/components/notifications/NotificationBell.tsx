@@ -42,6 +42,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
         if (entityType === 'TASK') return '/employee?tab=tasks';
         if (entityType === 'LEAVE') return '/employee?tab=leave';
         if (entityType === 'ATTENDANCE') return '/employee?tab=attendance';
+        if (entityType === 'HR_REQUEST' || entityType === 'HELPDESK') return '/employee?tab=helpdesk';
+        if (entityType === 'PAYROLL') return '/employee?tab=payroll';
         return '/employee';
       }
       if (rawUrl.includes('work-regularization')) return '/employee?tab=attendance';
@@ -51,6 +53,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
         if (entityType === 'LEAVE') return '/client?tab=leave';
         if (entityType === 'ATTENDANCE' || entityType === 'REGULARIZATION') return '/client?tab=attendance';
         if (entityType === 'EMPLOYEE') return '/client?tab=employees';
+        if (entityType === 'HR_REQUEST' || entityType === 'HELPDESK') return '/client?tab=hrm-helpdesk';
+        if (entityType === 'PAYROLL') return '/client?tab=hrm-payroll';
+        if (entityType === 'RECRUITMENT') return '/client?tab=hrm-recruitment';
         return '/client';
       }
     }
@@ -217,12 +222,19 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
                     <p className={`text-xs leading-relaxed break-words ${n.isRead ? 'text-slate-500' : 'text-slate-700'}`}>
                       {n.message}
                     </p>
-                    <div className="flex items-center justify-between pt-0.5">
-                      {n.category && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                          {n.category}
-                        </span>
-                      )}
+                    <div className="flex items-center justify-between pt-0.5 gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {n.entityType && (
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
+                            {n.entityType.replace(/_/g, ' ')}
+                          </span>
+                        )}
+                        {n.category && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                            {n.category}
+                          </span>
+                        )}
+                      </div>
                       {n.actionUrl && (
                         <span className="inline-flex items-center gap-1 text-xs text-teal-700 hover:text-teal-800 font-bold">
                           View details <ExternalLink className="w-3 h-3" />

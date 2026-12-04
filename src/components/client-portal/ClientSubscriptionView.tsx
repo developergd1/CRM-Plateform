@@ -110,53 +110,55 @@ export const ClientSubscriptionView: React.FC = () => {
           </div>
 
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">{subscription.plan}</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Organization: <strong className="text-slate-800">{subscription.companyName}</strong> ({subscription.clientId})
+          <p className="text-sm text-slate-600 mt-1">
+            Organization: <strong className="text-slate-900">{subscription.companyName}</strong> ({subscription.clientId})
           </p>
         </div>
 
         <button
           onClick={fetchSubscription}
-          className="flex items-center gap-2 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition shadow-sm cursor-pointer self-start md:self-auto"
+          className="flex items-center gap-2 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-sm rounded-xl border border-slate-300/80 transition shadow-sm cursor-pointer self-start md:self-auto"
         >
-          <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+          <RefreshCw className="w-4 h-4 text-slate-600" />
           <span>Refresh Quotas</span>
         </button>
       </div>
 
       {/* Quota Progress Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
         {/* Employees Quota */}
-        <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 text-growth-teal border border-teal-200 flex items-center justify-center">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-slate-500 uppercase tracking-wider">Active Staff Limit</h4>
-                <div className="text-xl font-black text-slate-900 mt-0.5">
-                  {empUsage.current} / {empUsage.max}
+        <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 h-full flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-teal-50 text-growth-teal border border-teal-200 flex items-center justify-center">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-xs text-slate-600 uppercase tracking-wider">Active Staff Limit</h4>
+                  <div className="text-2xl font-black text-slate-900 mt-0.5">
+                    {empUsage.current} / {empUsage.max}
+                  </div>
                 </div>
               </div>
+              <span className="font-mono text-sm font-black text-growth-teal">{empUsage.percentage}%</span>
             </div>
-            <span className="font-mono text-xs font-black text-growth-teal">{empUsage.percentage}%</span>
+
+            <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden border border-slate-200">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  empUsage.isLimitReached
+                    ? 'bg-rose-500'
+                    : empUsage.isNearLimit
+                    ? 'bg-amber-500'
+                    : 'bg-growth-teal'
+                }`}
+                style={{ width: `${Math.min(100, empUsage.percentage)}%` }}
+              />
+            </div>
           </div>
 
-          <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200">
-            <div
-              className={`h-full rounded-full transition-all ${
-                empUsage.isLimitReached
-                  ? 'bg-rose-500'
-                  : empUsage.isNearLimit
-                  ? 'bg-amber-500'
-                  : 'bg-growth-teal'
-              }`}
-              style={{ width: `${Math.min(100, empUsage.percentage)}%` }}
-            />
-          </div>
-
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-600 font-medium">
             {empUsage.isLimitReached ? (
               <span className="text-rose-600 font-bold">Quota limit reached! Additional employee additions will be blocked.</span>
             ) : empUsage.isNearLimit ? (
@@ -168,30 +170,32 @@ export const ClientSubscriptionView: React.FC = () => {
         </div>
 
         {/* User Seats Quota */}
-        <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-slate-500 uppercase tracking-wider">Shared User Seats</h4>
-                <div className="text-xl font-black text-slate-900 mt-0.5">
-                  {userUsage.current} / {userUsage.max}
+        <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 h-full flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-xs text-slate-600 uppercase tracking-wider">Shared User Seats</h4>
+                  <div className="text-2xl font-black text-slate-900 mt-0.5">
+                    {userUsage.current} / {userUsage.max}
+                  </div>
                 </div>
               </div>
+              <span className="font-mono text-sm font-black text-indigo-600">{userUsage.percentage}%</span>
             </div>
-            <span className="font-mono text-xs font-black text-indigo-600">{userUsage.percentage}%</span>
+
+            <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden border border-slate-200">
+              <div
+                className="h-full bg-indigo-600 rounded-full transition-all"
+                style={{ width: `${Math.min(100, userUsage.percentage)}%` }}
+              />
+            </div>
           </div>
 
-          <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200">
-            <div
-              className="h-full bg-indigo-600 rounded-full transition-all"
-              style={{ width: `${Math.min(100, userUsage.percentage)}%` }}
-            />
-          </div>
-
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-600 font-medium">
             {userUsage.max - userUsage.current} delegated team seats remaining under this subscription.
           </p>
         </div>
@@ -200,37 +204,37 @@ export const ClientSubscriptionView: React.FC = () => {
       {/* Module Entitlements Card */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
         <div>
-          <h3 className="font-black text-sm text-slate-900">Assigned Platform Entitlements</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h3 className="font-black text-base text-slate-900">Assigned Platform Entitlements</h3>
+          <p className="text-sm text-slate-600 mt-0.5">
             Modules enabled for your organization by Platform Administration.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
           {['CMS', 'HRM'].map((mod) => {
             const assigned = (subscription.assignedModules || []).map((m) => (m === 'EMS' ? 'CMS' : m));
             const isAssigned = assigned.includes(mod);
             return (
               <div
                 key={mod}
-                className={`p-4 rounded-2xl border transition-all flex items-start justify-between ${
+                className={`p-5 rounded-2xl border transition-all flex items-start justify-between h-full ${
                   isAssigned
                     ? 'bg-teal-50/50 border-teal-200 text-teal-900'
-                    : 'bg-slate-50 border-slate-200 text-slate-400 opacity-60'
+                    : 'bg-slate-50 border-slate-200 text-slate-500 opacity-75'
                 }`}
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 font-black text-sm">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 font-black text-sm sm:text-base">
                     <span>{mod === 'CMS' ? 'CMS — Client & Workforce Management' : 'HRM — Enterprise HR & Payroll'}</span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
-                    {mod === 'CMS' && 'Employee onboarding, attendance tracking, leave requests, and document vault.'}
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {mod === 'CMS' && 'Employee onboarding, attendance tracking, leave requests, and task management.'}
                     {mod === 'HRM' && 'Recruitment ATS, employee 360 lifecycle, payroll structures, and OKR goals.'}
                   </p>
                 </div>
 
                 <span
-                  className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider shrink-0 ml-2 ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-black uppercase tracking-wider shrink-0 ml-3 ${
                     isAssigned
                       ? 'bg-growth-teal text-white'
                       : 'bg-slate-200 text-slate-600'

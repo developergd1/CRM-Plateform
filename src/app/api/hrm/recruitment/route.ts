@@ -13,6 +13,8 @@ import {
   createJobOffer,
   updateOfferStatus,
   createJobRequisition,
+  deleteJobOpening,
+  updateCandidateDetails,
 } from '@/services/hrm/recruitment.service';
 
 export async function GET(req: NextRequest) {
@@ -245,10 +247,14 @@ export async function POST(req: NextRequest) {
     const opening = await createJobOpening(
       {
         title: body.title,
-        location: body.jobLocation || body.location || 'Corporate HQ (Mumbai)',
+        location: body.jobLocation || body.location || '',
         openPositions: Number(body.openPositions) || 1,
+        departmentName: body.departmentName || '',
+        employmentType: body.employmentType || '',
+        experienceLevel: body.experienceLevel || '',
+        salaryRange: body.salaryRange || '',
         description: body.description || body.title,
-        requirements: body.requirements,
+        requirements: body.requirements || '',
         requisitionId: body.requisitionId,
       },
       {
@@ -264,6 +270,84 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const tenantContext = await getTenantContext(req);
+    const requestedById = tenantContext?.clientDocId ? user.id : undefined;
+
+    const { searchParams } = new URL(req.url);
+    let openingId = searchParams.get('openingId') || searchParams.get('id');
+    if (!openingId) {
+      const body = await req.json().catch(() => ({}));
+      openingId = body.openingId || body.id;
+    }
+
+    if (!openingId) {
+      return NextResponse.json({ error: 'Missing openingId' }, { status: 400 });
+    }
+
+    const result = await deleteJobOpening(
+      openingId,
+      { id: user.id, fullName: user.fullName || 'HR Manager' },
+      requestedById
+    );
+
+    return NextResponse.json({ success: true, ...result });
+  } catch (error: any) {
+    const msg = error.message || 'Internal Server Error';
+    const status = msg.includes('Forbidden') ? 403 : msg.includes('not found') ? 404 : 500;
+    return NextResponse.json({ error: msg }, { status });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const tenantContext = await getTenantContext(req);
+    const requestedById = tenantContext?.clientDocId ? user.id : undefined;
+
+    const body = await req.json();
+    if (!body.candidateId || !body.fullName || !body.email || !body.phone) {
+      return NextResponse.json(
+        { error: 'Missing required fields: candidateId, fullName, email, phone' },
+        { status: 400 }
+      );
+    }
+
+    const candidate = await updateCandidateDetails(
+      body.candidateId,
+      {
+        jobOpeningId: body.jobOpeningId || undefined,
+        fullName: body.fullName,
+        email: body.email,
+        phone: body.phone,
+        currentCompany: body.currentCompany,
+        expectedCtc: body.expectedCtc !== undefined && body.expectedCtc !== null && body.expectedCtc !== ''
+          ? Number(body.expectedCtc)
+          : null,
+        totalExperienceYears: body.totalExperienceYears !== undefined ? Number(body.totalExperienceYears) : undefined,
+      },
+      { id: user.id, fullName: user.fullName || 'HR Manager' },
+      requestedById
+    );
+
+    return NextResponse.json({ success: true, candidate });
+  } catch (error: any) {
+    const msg = error.message || 'Internal Server Error';
+    const status = msg.includes('Forbidden') ? 403 : msg.includes('not found') ? 404 : 500;
+    return NextResponse.json({ error: msg }, { status });
   }
 }
 

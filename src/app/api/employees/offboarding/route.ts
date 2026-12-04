@@ -8,8 +8,14 @@ export async function GET(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    if (!isAdminOrHR(user.role) && user.role !== 'CLIENT') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const { getTenantContext } = await import('@/lib/tenant');
+    const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
-    const clientId = user.role === 'CLIENT' ? user.clientId : (searchParams.get('clientId') || undefined);
+    const clientId = user.role === 'CLIENT' ? (tenantContext?.clientDocId || user.clientId) : (searchParams.get('clientId') || undefined);
     const stage = searchParams.get('stage') || undefined;
 
     const offboardings = await getOffboardings({ clientId, stage });
@@ -33,6 +39,14 @@ export async function POST(req: NextRequest) {
 
     if (!employeeId || !exitType || !exitReason || !noticeDate || !lastWorkingDay) {
       return NextResponse.json({ error: 'Employee, exit type, reason, notice date, and last working day are required.' }, { status: 400 });
+    }
+
+    if (user.role === 'CLIENT') {
+      const { getTenantContext, assertEmployeeInTenant } = await import('@/lib/tenant');
+      const tenantContext = await getTenantContext(req);
+      if (!tenantContext?.clientDocId || !(await assertEmployeeInTenant(employeeId, tenantContext.clientDocId))) {
+        return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization.' }, { status: 403 });
+      }
     }
 
     const record = await initiateOffboarding(

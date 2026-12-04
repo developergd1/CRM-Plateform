@@ -22,18 +22,13 @@ export async function POST(
 
     // Check permissions
     if (user.role === 'CLIENT') {
-      const clientProfile = await prisma.client.findFirst({
-        where: {
-          OR: [
-            { userId: user.id },
-            ...(user.clientId ? [{ clientId: user.clientId }] : []),
-          ],
-        },
-      });
-      if (!clientProfile) return NextResponse.json({ error: 'Client profile not found' }, { status: 404 });
+      const { getTenantContext } = await import('@/lib/tenant');
+      const tenantContext = await getTenantContext(req);
+      const clientDocId = tenantContext?.clientDocId;
+      if (!clientDocId) return NextResponse.json({ error: 'Client profile not found' }, { status: 404 });
 
       // Verify the request belongs to an employee of this client
-      const allClientRequests = await getRegularizationRequests({ clientId: clientProfile.id });
+      const allClientRequests = await getRegularizationRequests({ clientId: clientDocId });
       const targetRequest = allClientRequests.find((r) => r.id === id);
       if (!targetRequest) {
         return NextResponse.json({ error: 'Regularization request not found or not belonging to your organization' }, { status: 404 });

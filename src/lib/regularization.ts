@@ -77,10 +77,17 @@ export async function submitRegularizationRequest(data: {
 }) {
   const policy = await getEffectiveWorkPolicy({ employeeId: data.employeeId, clientId: data.clientId });
 
-  // Verify date within window
-  const reqDate = new Date(data.date);
+  // Verify date within window and not in the future
+  const reqDate = new Date(`${data.date}T00:00:00`);
   const now = new Date();
-  const diffDays = Math.floor((now.getTime() - reqDate.getTime()) / (1000 * 60 * 60 * 24));
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (Number.isNaN(reqDate.getTime())) {
+    throw new Error('Invalid regularization date format. Expected YYYY-MM-DD.');
+  }
+  const diffDays = Math.floor((todayMidnight.getTime() - reqDate.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) {
+    throw new Error('Cannot submit attendance regularization for a future date.');
+  }
   if (diffDays > policy.regularizationWindowDays) {
     throw new Error(`Regularization window exceeded. Corrections must be submitted within ${policy.regularizationWindowDays} days.`);
   }
@@ -223,7 +230,20 @@ export async function reviewRegularizationRequest(
         checkOutTime = new Date(`${req.date}T18:30:00.000Z`);
       }
 
-      const netMinutes = Math.max(0, Math.floor((checkOutTime.getTime() - checkInTime.getTime()) / 60000) - 60);
+      if (checkOutTime <= checkInTime) {
+        throw new Error('Requested check-out time must be after check-in time.');
+      }
+
+      const { calculateAttendanceMetrics } = await import('./attendance-calculator');
+      const policy = await getEffectiveWorkPolicy({
+        employeeId: employee.id,
+        clientId: employee.clientId || undefined,
+      });
+      const metrics = calculateAttendanceMetrics({
+        attendance: { checkInTime, checkOutTime, breaks: [], status: 'PRESENT' },
+        policy,
+        now: checkOutTime,
+      });
 
       const oldAttendance = await prisma.attendance.findUnique({
         where: {
@@ -244,8 +264,11 @@ export async function reviewRegularizationRequest(
         update: {
           checkInTime,
           checkOutTime,
-          status: 'PRESENT',
-          totalWorkMinutes: netMinutes,
+          status: metrics.status,
+          isLate: metrics.isLate,
+          isEarlyCheckout: metrics.isEarlyCheckout,
+          totalWorkMinutes: metrics.netWorkMinutes,
+          overtimeMinutes: metrics.overtimeMinutes,
           remarks: `Regularized by ${reviewerName} (${req.reason})`,
         },
         create: {
@@ -253,8 +276,11 @@ export async function reviewRegularizationRequest(
           date: req.date,
           checkInTime,
           checkOutTime,
-          status: 'PRESENT',
-          totalWorkMinutes: netMinutes,
+          status: metrics.status,
+          isLate: metrics.isLate,
+          isEarlyCheckout: metrics.isEarlyCheckout,
+          totalWorkMinutes: metrics.netWorkMinutes,
+          overtimeMinutes: metrics.overtimeMinutes,
           remarks: `Regularized by ${reviewerName} (${req.reason})`,
         },
       });

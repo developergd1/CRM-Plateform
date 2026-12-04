@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { canApprovePayroll } from '@/lib/rbac';
+import { getTenantContext } from '@/lib/tenant';
+import { prisma } from '@/lib/prisma';
 import { approvePayrollPeriod } from '@/services/hrm/payroll.service';
 
 export async function POST(req: NextRequest) {
@@ -11,12 +13,23 @@ export async function POST(req: NextRequest) {
     }
 
     if (!canApprovePayroll(user.role)) {
-      return NextResponse.json({ error: 'Forbidden: Only administrators can approve payroll' }, { status: 403 });
+      return NextResponse.json({ error: 'Forbidden: Insufficient privileges to approve payroll' }, { status: 403 });
     }
 
+    const tenantContext = await getTenantContext(req);
     const body = await req.json();
     if (!body.periodId) {
       return NextResponse.json({ error: 'Missing periodId' }, { status: 400 });
+    }
+
+    if (tenantContext?.clientDocId) {
+      const existingPeriod = await prisma.payrollPeriod.findUnique({
+        where: { id: body.periodId },
+        select: { clientId: true },
+      });
+      if (existingPeriod && existingPeriod.clientId && existingPeriod.clientId !== tenantContext.clientDocId) {
+        return NextResponse.json({ error: 'Forbidden: Cannot approve another organization\'s payroll' }, { status: 403 });
+      }
     }
 
     const approved = await approvePayrollPeriod(

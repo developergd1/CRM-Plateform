@@ -82,6 +82,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (user.role === 'CLIENT') {
+      const { getTenantContext, assertEmployeeInTenant } = await import('@/lib/tenant');
+      const tenantContext = await getTenantContext(req);
+      if (!tenantContext?.clientDocId || !(await assertEmployeeInTenant(targetEmployeeId, tenantContext.clientDocId))) {
+        return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization.' }, { status: 403 });
+      }
+    }
+
     const totalDays = Number(body.days || body.totalDays) || 1;
 
     const application = await applyLeave(
@@ -101,6 +109,25 @@ export async function POST(req: NextRequest) {
         fullName: user.fullName || 'Employee',
       }
     );
+
+    try {
+      const { prisma, resolveEmployeeObjectId } = await import('@/lib/prisma');
+      const resolvedId = (await resolveEmployeeObjectId(targetEmployeeId)) || targetEmployeeId;
+      const empRecord = await prisma.employee.findUnique({
+        where: { id: resolvedId },
+        select: { fullName: true, clientId: true },
+      });
+      const { notifyLeaveApplied } = await import('@/lib/notifications');
+      await notifyLeaveApplied({
+        leaveId: application.id,
+        employeeName: empRecord?.fullName || user.fullName || 'Employee',
+        employeeId: targetEmployeeId,
+        leaveType: typeof application.leaveType === 'string' ? application.leaveType : body.leaveTypeId,
+        startDate: body.startDate,
+        endDate: body.endDate,
+        clientId: empRecord?.clientId || undefined,
+      });
+    } catch {}
 
     return NextResponse.json({
       success: true,

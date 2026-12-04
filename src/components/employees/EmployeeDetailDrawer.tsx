@@ -484,25 +484,17 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
               {/* Employee Profile Hero Card */}
               <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden relative">
                 {/* Ambient Top Accent Banner */}
-                <div className="h-36 sm:h-44 bg-gradient-to-r from-teal-900 via-teal-800 to-emerald-900 relative overflow-hidden">
+                <div className="h-28 sm:h-32 bg-gradient-to-r from-teal-900 via-teal-800 to-emerald-900 relative overflow-hidden">
                   <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#fff_1.25px,transparent_1.25px)] [background-size:20px_20px]" />
                   <div className="absolute -right-20 -top-20 w-80 h-80 bg-teal-500/20 rounded-full blur-3xl pointer-events-none" />
                   <div className="absolute right-1/3 -bottom-20 w-72 h-72 bg-emerald-500/20 rounded-full blur-2xl pointer-events-none" />
-
-                  {/* Corporate entity pill in banner */}
-                  <div className="absolute top-4 right-4 sm:right-6 flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white/95 text-xs font-semibold shadow-sm">
-                      <Building2 className="w-3.5 h-3.5 text-teal-300" />
-                      <span>{employee.client?.companyName || 'Growth India HQ'}</span>
-                    </span>
-                  </div>
                 </div>
 
                 {/* Profile Details & Actions */}
-                <div className="px-6 sm:px-8 pb-6 pt-0 relative flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 -mt-14 sm:-mt-16">
-                  <div className="flex flex-col sm:flex-row sm:items-end gap-5">
+                <div className="px-6 sm:px-8 pb-6 pt-4 relative flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
+                  <div className="flex flex-col sm:flex-row sm:items-start gap-5">
                     {/* Avatar with active glow indicator */}
-                    <div className="relative shrink-0">
+                    <div className="relative shrink-0 -mt-14 sm:-mt-16">
                       <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-white p-2 shadow-2xl ring-4 ring-white/95">
                         <div className="w-full h-full rounded-2xl bg-gradient-to-br from-teal-500 via-teal-600 to-emerald-700 flex items-center justify-center font-black text-4xl sm:text-5xl text-white shadow-inner select-none">
                           {employee.fullName.charAt(0).toUpperCase()}
@@ -521,16 +513,16 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                     </div>
 
                     {/* Identity Info */}
-                    <div className="min-w-0 pb-1">
+                    <div className="min-w-0 space-y-2.5">
                       <div className="flex items-center gap-2.5 flex-wrap">
                         <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                           {employee.fullName}
                         </h1>
-                        <span className="font-mono text-xs font-bold text-teal-900 bg-teal-50 px-3 py-1 rounded-xl border border-teal-200 select-all shadow-2xs">
+                        <span className="font-mono text-xs sm:text-sm font-bold text-teal-900 bg-teal-50 px-3 py-1 rounded-xl border border-teal-200 select-all shadow-2xs">
                           {employee.employeeId}
                         </span>
                         <span
-                          className={`text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-xl flex items-center gap-1.5 shadow-2xs ${
+                          className={`text-xs font-black uppercase tracking-wider px-3 py-1 rounded-xl flex items-center gap-1.5 shadow-2xs ${
                             isBlocked
                               ? 'bg-rose-50 text-rose-700 border border-rose-200'
                               : employee.status === 'ACTIVE'
@@ -542,32 +534,32 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                           <span>{employee.status}</span>
                         </span>
                         {employee.client ? (
-                          <span className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-xl flex items-center gap-1">
+                          <span className="text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-3 py-1 rounded-xl flex items-center gap-1.5">
                             <Building2 className="w-3.5 h-3.5 text-teal-600" />
                             <span>{employee.client.companyName}</span>
                           </span>
                         ) : (
-                          <span className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-xl flex items-center gap-1">
+                          <span className="text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-3 py-1 rounded-xl flex items-center gap-1.5">
                             <Building2 className="w-3.5 h-3.5 text-teal-600" />
                             <span>Growth India HQ Staff</span>
                           </span>
                         )}
                       </div>
 
-                      <div className="text-xs text-slate-500 flex items-center gap-2 mt-2.5 flex-wrap">
-                        <span className="font-bold text-slate-800 flex items-center gap-1.5 bg-slate-100/90 px-3 py-1 rounded-xl">
+                      <div className="text-xs sm:text-sm text-slate-700 flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-slate-900 flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/70">
                           <Briefcase className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                           <span>{employee.designation}</span>
                         </span>
-                        <span className="flex items-center gap-1.5 bg-slate-100/90 px-3 py-1 rounded-xl font-medium text-slate-700">
+                        <span className="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl font-medium text-slate-800 border border-slate-200/70">
                           <Building2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                           <span>{employee.departmentName || employee.department?.name || 'General Operations'}</span>
                         </span>
-                        <span className="flex items-center gap-1.5 bg-slate-100/90 px-3 py-1 rounded-xl font-medium text-slate-700">
+                        <span className="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl font-medium text-slate-800 border border-slate-200/70">
                           <MapPin className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                           <span>{employee.jobLocation || employee.location || 'Headquarters'}</span>
                         </span>
-                        <span className="flex items-center gap-1.5 bg-slate-100/90 px-3 py-1 rounded-xl font-medium text-slate-700">
+                        <span className="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl font-medium text-slate-800 border border-slate-200/70">
                           <Calendar className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                           <span>Joined {new Date(employee.joiningDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                         </span>
@@ -576,23 +568,23 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                   </div>
 
                   {/* Action Buttons Toolbar in Hero Header */}
-                  <div className="flex items-center gap-2 flex-wrap shrink-0 pb-1">
+                  <div className="flex items-center gap-2.5 flex-wrap shrink-0">
                     <button
                       type="button"
                       onClick={() => setShowEditModal(true)}
-                      className="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm hover:shadow cursor-pointer active:scale-95"
+                      className="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold text-sm flex items-center gap-1.5 transition-all shadow-sm hover:shadow cursor-pointer active:scale-95"
                       title="Edit Personal, Job, Contact, and Shift details"
                     >
-                      <Edit className="w-3.5 h-3.5" />
+                      <Edit className="w-4 h-4" />
                       <span>Edit Profile</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setShowResetPasswordModal(true)}
-                      className="px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                      className="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300/80 rounded-xl font-bold text-sm flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
                     >
-                      <KeyRound className="w-3.5 h-3.5 text-teal-600" />
+                      <KeyRound className="w-4 h-4 text-teal-600" />
                       <span>Assign / Reset Password</span>
                     </button>
 
@@ -601,20 +593,20 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowSalaryModal(true)}
-                          className="px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                          className="px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold text-sm flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
                           title="Assign or revise compensation and salary structure"
                         >
-                          <Banknote className="w-3.5 h-3.5 text-emerald-600" />
+                          <Banknote className="w-4 h-4 text-emerald-600" />
                           <span>Salary Profile</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setShowComplianceModal(true)}
-                          className="px-3.5 py-2.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                          className="px-4 py-2.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-xl font-bold text-sm flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
                           title="Edit statutory compliance, EPF, ESIC, PT, PAN"
                         >
-                          <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
+                          <ShieldCheck className="w-4 h-4 text-teal-600" />
                           <span>Compliance</span>
                         </button>
                       </>
@@ -778,82 +770,26 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                 </div>
               </div>
 
-              {/* Quick Glance Key Metrics Bar (4 Cards spanning full wide layout) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition">
-                  <div className="flex items-center justify-between text-slate-400 mb-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Employment Role</span>
-                    <Briefcase className="w-4 h-4 text-teal-600" />
-                  </div>
-                  <div className="text-sm font-bold text-slate-900 truncate">{employee.designation}</div>
-                  <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                    {employee.departmentName || employee.department?.name || 'General Operations'}
-                  </div>
-                </div>
-
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition">
-                  <div className="flex items-center justify-between text-slate-400 mb-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Shift Schedule</span>
-                    <Clock className="w-4 h-4 text-teal-600" />
-                  </div>
-                  <div className="text-sm font-bold text-slate-900 truncate">
-                    {employee.shiftStartTime === 'FLEXIBLE'
-                      ? 'Flexible Working Hours'
-                      : `${formatTo12Hour(employee.shiftStartTime || '10:00')} - ${formatTo12Hour(employee.shiftEndTime || '19:00')}`}
-                  </div>
-                  <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                    {employee.shiftStartTime === 'FLEXIBLE' ? 'Self-Paced / No Late Mark' : 'Daily Working Window'}
-                  </div>
-                </div>
-
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition">
-                  <div className="flex items-center justify-between text-slate-400 mb-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Assigned Entity</span>
-                    <Building2 className="w-4 h-4 text-teal-600" />
-                  </div>
-                  <div className="text-sm font-bold text-slate-900 truncate">
-                    {employee.client?.companyName || 'HQ Direct Staff'}
-                  </div>
-                  <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                    {employee.client?.clientId ? `Client ID: ${employee.client.clientId}` : 'Growth India Internal'}
-                  </div>
-                </div>
-
-                <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition">
-                  <div className="flex items-center justify-between text-slate-400 mb-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Portal Security</span>
-                    <KeyRound className="w-4 h-4 text-teal-600" />
-                  </div>
-                  <div className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${isBlocked ? 'bg-rose-500' : 'bg-emerald-500'}`} />
-                    <span>{isBlocked ? 'Login Access Blocked' : 'Workspace Access Active'}</span>
-                  </div>
-                  <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                    Login ID: {employee.employeeId}
-                  </div>
-                </div>
-              </div>
-
               {/* Scrollable Page Body Content */}
               <div className="space-y-6">
                 {/* Tab 1: Personal Details */}
                 {activeTab === 'profile' && (
                   <div className="space-y-6">
                     {/* Workspace Login Credentials & Password Management Card */}
-                    <div className="bg-gradient-to-r from-teal-50/70 via-slate-50 to-emerald-50/40 rounded-3xl border border-teal-200/70 p-6 space-y-4 shadow-xs">
+                    <div className="bg-gradient-to-r from-teal-50/70 via-slate-50 to-emerald-50/40 rounded-3xl border border-teal-200/80 p-6 space-y-4 shadow-xs">
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-2xl bg-teal-600 text-white flex items-center justify-center shadow-xs">
                             <KeyRound className="w-5 h-5" />
                           </div>
                           <div>
-                            <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                            <div className="font-bold text-slate-900 text-base flex items-center gap-2">
                               <span>Workspace Login Access</span>
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                 Active Access
                               </span>
                             </div>
-                            <div className="text-xs text-slate-500 mt-0.5">
+                            <div className="text-sm text-slate-600 mt-0.5">
                               Employee signs in using Employee ID, Phone, or Email
                             </div>
                           </div>
@@ -862,239 +798,181 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowResetPasswordModal(true)}
-                          className="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-teal-800 border border-teal-200 rounded-xl font-semibold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                          className="px-4 py-2 bg-white hover:bg-slate-50 text-teal-800 border border-teal-200 rounded-xl font-bold text-sm shadow-xs transition flex items-center gap-1.5 cursor-pointer"
                         >
-                          <KeyRound className="w-3.5 h-3.5 text-teal-600" />
+                          <KeyRound className="w-4 h-4 text-teal-600" />
                           <span>Manage Password</span>
                         </button>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-                        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs relative group">
+                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs relative group">
                           <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                               Employee ID (Login)
                             </span>
                             <button
                               type="button"
                               onClick={() => copyToClipboard(employee.employeeId, 'empId')}
-                              className="text-slate-400 hover:text-teal-700 transition p-0.5 cursor-pointer"
+                              className="text-slate-500 hover:text-teal-700 transition p-0.5 cursor-pointer"
                               title="Copy Employee ID"
                             >
                               {copiedField === 'empId' ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                <Check className="w-4 h-4 text-emerald-600" />
                               ) : (
-                                <Copy className="w-3.5 h-3.5" />
+                                <Copy className="w-4 h-4" />
                               )}
                             </button>
                           </div>
-                          <span className="text-teal-800 font-mono font-bold text-sm select-all">
+                          <span className="text-teal-800 font-mono font-bold text-base select-all">
                             {employee.employeeId}
                           </span>
                         </div>
 
-                        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs relative group">
+                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs relative group">
                           <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                               Login Phone
                             </span>
                             <button
                               type="button"
                               onClick={() => copyToClipboard(employee.phone, 'phone')}
-                              className="text-slate-400 hover:text-teal-700 transition p-0.5 cursor-pointer"
+                              className="text-slate-500 hover:text-teal-700 transition p-0.5 cursor-pointer"
                               title="Copy Phone"
                             >
                               {copiedField === 'phone' ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                <Check className="w-4 h-4 text-emerald-600" />
                               ) : (
-                                <Copy className="w-3.5 h-3.5" />
+                                <Copy className="w-4 h-4" />
                               )}
                             </button>
                           </div>
-                          <span className="text-slate-800 font-mono font-semibold text-sm select-all">
+                          <span className="text-slate-900 font-mono font-bold text-base select-all">
                             {employee.phone || 'N/A'}
                           </span>
                         </div>
 
-                        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs relative group">
+                        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs relative group">
                           <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                               Login Email
                             </span>
                             <button
                               type="button"
                               onClick={() => copyToClipboard(employee.personalEmail || employee.user?.email || '', 'email')}
-                              className="text-slate-400 hover:text-teal-700 transition p-0.5 cursor-pointer"
+                              className="text-slate-500 hover:text-teal-700 transition p-0.5 cursor-pointer"
                               title="Copy Email"
                             >
                               {copiedField === 'email' ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                <Check className="w-4 h-4 text-emerald-600" />
                               ) : (
-                                <Copy className="w-3.5 h-3.5" />
+                                <Copy className="w-4 h-4" />
                               )}
                             </button>
                           </div>
-                          <span className="text-slate-800 font-mono font-semibold text-sm select-all break-all">
+                          <span className="text-slate-900 font-mono font-bold text-sm select-all break-all">
                             {employee.personalEmail || employee.user?.email || 'N/A'}
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    {/* 2-Column Responsive Widescreen Grid: Personal Info + Statutory KYC */}
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-                      {/* Left Column (7 cols): Personal Info + Address */}
-                      <div className="xl:col-span-7 space-y-6">
-                        {/* Personal Information Grid */}
-                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs">
-                          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div className="flex items-center gap-2">
-                              <User className="w-4 h-4 text-teal-600" />
-                              <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
-                                Personal & Contact Information
-                              </h3>
+                    {/* 2-Column Balanced Equal-Height Grid: Personal Info + Statutory KYC */}
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+                      {/* Left Column (7 cols): Personal Info */}
+                      <div className="xl:col-span-7 flex flex-col">
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs h-full flex flex-col justify-between">
+                          <div className="space-y-5">
+                            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                              <div className="flex items-center gap-2">
+                                <User className="w-4 h-4 text-teal-600" />
+                                <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+                                  Personal &amp; Contact Information
+                                </h3>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setShowEditModal(true)}
+                                className="text-sm font-bold text-teal-700 hover:text-teal-800 flex items-center gap-1 cursor-pointer"
+                              >
+                                <Edit className="w-3.5 h-3.5" />
+                                <span>Edit</span>
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => setShowEditModal(true)}
-                              className="text-xs font-bold text-teal-600 hover:text-teal-700 flex items-center gap-1 cursor-pointer"
-                            >
-                              <Edit className="w-3 h-3" />
-                              <span>Edit</span>
-                            </button>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-5 gap-x-6">
+                              <div className="space-y-1">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                  Full Legal Name
+                                </span>
+                                <span className="font-bold text-slate-900 text-sm block">
+                                  {employee.fullName}
+                                </span>
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                  Parent / Guardian Name
+                                </span>
+                                <span className="font-semibold text-slate-900 text-sm block">
+                                  {employee.fatherMotherName || 'Not Provided'}
+                                </span>
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                  Date of Birth
+                                </span>
+                                <span className="font-semibold text-slate-900 text-sm block">
+                                  {employee.dob
+                                    ? new Date(employee.dob).toLocaleDateString('en-US', {
+                                        year: 'numeric',
+                                        month: 'short',
+                                        day: 'numeric',
+                                      })
+                                    : 'Not Provided'}
+                                </span>
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                  Gender / Identity
+                                </span>
+                                <span className="font-semibold text-slate-900 text-sm block">
+                                  {employee.gender || 'Not Specified'}
+                                </span>
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                  Contact Phone
+                                </span>
+                                <span className="font-semibold font-mono text-slate-900 text-sm block">
+                                  {employee.phone}
+                                </span>
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                  Personal Email
+                                </span>
+                                <span className="font-semibold text-slate-900 text-sm block break-all">
+                                  {employee.personalEmail || employee.user?.email || 'Not Provided'}
+                                </span>
+                              </div>
+                            </div>
                           </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-4 gap-x-6">
-                            <div className="space-y-1">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                Full Legal Name
-                              </span>
-                              <span className="font-bold text-slate-900 text-sm block">
-                                {employee.fullName}
-                              </span>
-                            </div>
-
-                            <div className="space-y-1">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                Parent / Guardian Name
-                              </span>
-                              <span className="font-semibold text-slate-800 text-xs block">
-                                {employee.fatherMotherName || 'Not Provided'}
-                              </span>
-                            </div>
-
-                            <div className="space-y-1">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                Date of Birth
-                              </span>
-                              <span className="font-semibold text-slate-800 text-xs block">
-                                {employee.dob
-                                  ? new Date(employee.dob).toLocaleDateString('en-US', {
-                                      year: 'numeric',
-                                      month: 'short',
-                                      day: 'numeric',
-                                    })
-                                  : 'Not Provided'}
-                              </span>
-                            </div>
-
-                            <div className="space-y-1">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                Gender / Identity
-                              </span>
-                              <span className="font-semibold text-slate-800 text-xs block">
-                                {employee.gender || 'Not Specified'}
-                              </span>
-                            </div>
-
-                            <div className="space-y-1">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                Contact Phone
-                              </span>
-                              <span className="font-semibold font-mono text-slate-800 text-xs block">
-                                {employee.phone}
-                              </span>
-                            </div>
-
-                            <div className="space-y-1">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                Personal Email
-                              </span>
-                              <span className="font-semibold text-slate-800 text-xs block break-all">
-                                {employee.personalEmail || employee.user?.email || 'Not Provided'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Residential Address Information */}
-                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xs">
-                          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div className="flex items-center gap-2">
-                              <MapPin className="w-4 h-4 text-teal-600" />
-                              <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
-                                Residential Address Information
-                              </h3>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setShowEditModal(true)}
-                              className="text-xs font-bold text-teal-600 hover:text-teal-700 flex items-center gap-1 cursor-pointer"
-                            >
-                              <Edit className="w-3 h-3" />
-                              <span>Edit Address</span>
-                            </button>
-                          </div>
-
-                          {employee.address &&
-                          (employee.address.includes('Temporary:') || employee.address.includes('Permanent:')) ? (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                              {employee.address.split('\n').map((line: string, idx: number) => {
-                                const isTemp = line.startsWith('Temporary:');
-                                const isPerm = line.startsWith('Permanent:');
-                                const label = isTemp
-                                  ? 'Temporary Address'
-                                  : isPerm
-                                  ? 'Permanent Address'
-                                  : 'Address';
-                                const val = line.replace(/^(Temporary|Permanent):\s*/, '');
-                                return (
-                                  <div
-                                    key={idx}
-                                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1"
-                                  >
-                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                      {label}
-                                    </span>
-                                    <span className="font-medium text-slate-800 text-xs leading-relaxed block">
-                                      {val}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                Registered Physical Address
-                              </span>
-                              <span className="font-medium text-slate-800 text-xs leading-relaxed block">
-                                {employee.address || 'No physical address registered'}
-                              </span>
-                            </div>
-                          )}
                         </div>
                       </div>
 
-                      {/* Right Column (5 cols): Statutory KYC + Employment Snapshot */}
-                      <div className="xl:col-span-5 space-y-6">
-                        {/* Statutory & KYC Compliance Reference */}
-                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs flex flex-col justify-between">
+                      {/* Right Column (5 cols): Statutory KYC */}
+                      <div className="xl:col-span-5 flex flex-col">
+                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs h-full flex flex-col justify-between">
                           <div className="space-y-5">
-                            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                               <div className="flex items-center gap-2">
                                 <ShieldCheck className="w-4 h-4 text-teal-600" />
-                                <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+                                <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
                                   Statutory KYC Reference
                                 </h3>
                               </div>
@@ -1102,9 +980,9 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setShowComplianceModal(true)}
-                                  className="text-xs font-bold text-teal-600 hover:text-teal-700 flex items-center gap-1 cursor-pointer"
+                                  className="text-sm font-bold text-teal-700 hover:text-teal-800 flex items-center gap-1 cursor-pointer"
                                 >
-                                  <Edit className="w-3 h-3" />
+                                  <Edit className="w-3.5 h-3.5" />
                                   <span>Edit</span>
                                 </button>
                               )}
@@ -1113,20 +991,20 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
                                 <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                                     PAN
                                   </span>
                                   {employee.panNumber && (
                                     <button
                                       type="button"
                                       onClick={() => copyToClipboard(employee.panNumber, 'pan')}
-                                      className="text-slate-400 hover:text-teal-700 transition cursor-pointer"
+                                      className="text-slate-500 hover:text-teal-700 transition cursor-pointer"
                                       title="Copy PAN"
                                     >
                                       {copiedField === 'pan' ? (
-                                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                        <Check className="w-4 h-4 text-emerald-600" />
                                       ) : (
-                                        <Copy className="w-3.5 h-3.5" />
+                                        <Copy className="w-4 h-4" />
                                       )}
                                     </button>
                                   )}
@@ -1134,25 +1012,25 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                                 <span className="font-mono font-bold text-slate-900 text-sm block select-all">
                                   {employee.panMasked || employee.panNumber || 'Not Provided'}
                                 </span>
-                                <span className="text-[10px] text-slate-400 block">Masked for statutory data security</span>
+                                <span className="text-xs text-slate-500 block">Masked for statutory security</span>
                               </div>
 
                               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
                                 <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                                     Aadhaar (UIDAI)
                                   </span>
                                   {employee.aadharNumber && (
                                     <button
                                       type="button"
                                       onClick={() => copyToClipboard(employee.aadharNumber, 'aadhar')}
-                                      className="text-slate-400 hover:text-teal-700 transition cursor-pointer"
+                                      className="text-slate-500 hover:text-teal-700 transition cursor-pointer"
                                       title="Copy Aadhaar"
                                     >
                                       {copiedField === 'aadhar' ? (
-                                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                        <Check className="w-4 h-4 text-emerald-600" />
                                       ) : (
-                                        <Copy className="w-3.5 h-3.5" />
+                                        <Copy className="w-4 h-4" />
                                       )}
                                     </button>
                                   )}
@@ -1160,88 +1038,118 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                                 <span className="font-mono font-bold text-slate-900 text-sm block select-all">
                                   {employee.aadhaarMasked || employee.aadharNumber || 'Not Provided'}
                                 </span>
-                                <span className="text-[10px] text-slate-400 block">Encrypted compliant registry</span>
+                                <span className="text-xs text-slate-500 block">Encrypted compliant registry</span>
                               </div>
                             </div>
                           </div>
 
-                          <div className="p-3.5 bg-teal-50/70 rounded-2xl border border-teal-100 text-xs text-teal-800 flex items-center justify-between">
-                            <span className="font-semibold">EPFO & ESIC Records</span>
-                            <span className="font-bold">{employee.pfUan ? `UAN: ${employee.pfUan}` : 'UAN not configured'}</span>
-                          </div>
-                        </div>
-
-                        {/* Employment Terms Snapshot */}
-                        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xs">
-                          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-                            <Briefcase className="w-4 h-4 text-teal-600" />
-                            <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
-                              Employment Snapshot
-                            </h3>
-                          </div>
-                          <div className="grid grid-cols-2 gap-3 text-xs">
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Employment Type</span>
-                              <span className="font-bold text-slate-800 block">{employee.employmentType || 'Regular / Full-time'}</span>
-                            </div>
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Official Location</span>
-                              <span className="font-bold text-slate-800 block truncate">{employee.jobLocation || employee.location || 'Headquarters'}</span>
-                            </div>
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assigned Entity</span>
-                              <span className="font-bold text-slate-800 block truncate">{employee.client?.companyName || 'Growth India HQ'}</span>
-                            </div>
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Joining Date</span>
-                              <span className="font-bold text-slate-800 block">{new Date(employee.joiningDate).toLocaleDateString()}</span>
-                            </div>
+                          <div className="p-3.5 bg-teal-50/80 rounded-2xl border border-teal-200 text-sm text-teal-900 flex items-center justify-between">
+                            <span className="font-semibold">EPFO &amp; ESIC Records</span>
+                            <span className="font-bold font-mono">{employee.pfUan ? `UAN: ${employee.pfUan}` : 'UAN not configured'}</span>
                           </div>
                         </div>
                       </div>
+                    </div>
+
+                    {/* Full-Width Residential Address Card */}
+                    <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xs">
+                      <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-teal-600" />
+                          <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+                            Residential Address Information
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowEditModal(true)}
+                          className="text-sm font-bold text-teal-700 hover:text-teal-800 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                          <span>Edit Address</span>
+                        </button>
+                      </div>
+
+                      {employee.address &&
+                      (employee.address.includes('Temporary:') || employee.address.includes('Permanent:')) ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {employee.address.split('\n').map((line: string, idx: number) => {
+                            const isTemp = line.startsWith('Temporary:');
+                            const isPerm = line.startsWith('Permanent:');
+                            const label = isTemp
+                              ? 'Temporary Address'
+                              : isPerm
+                              ? 'Permanent Address'
+                              : 'Address';
+                            const val = line.replace(/^(Temporary|Permanent):\s*/, '');
+                            return (
+                              <div
+                                key={idx}
+                                className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1"
+                              >
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
+                                  {label}
+                                </span>
+                                <span className="font-semibold text-slate-900 text-sm leading-relaxed block">
+                                  {val}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
+                            Registered Physical Address
+                          </span>
+                          <span className="font-semibold text-slate-900 text-sm leading-relaxed block">
+                            {employee.address || 'No physical address registered'}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
 
                 {/* Tab 2: Job & Client Details */}
                 {activeTab === 'job' && (
-                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-                    {/* Left Column (7 cols): Assigned Client + Working Shift */}
-                    <div className="xl:col-span-7 space-y-6">
-                      {/* Assigned Client Mapping Card */}
-                      <div className="p-6 bg-gradient-to-r from-teal-50/70 via-slate-50 to-emerald-50/30 rounded-3xl border border-teal-200 space-y-3 shadow-xs">
-                        <span className="text-teal-700 font-bold uppercase tracking-wider text-[11px] block">
-                          Assigned Corporate Client / Entity
-                        </span>
-                        {employee.client ? (
-                          <div className="flex items-center justify-between flex-wrap gap-3">
-                            <div className="flex items-center gap-3">
-                              <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center font-bold shadow-xs">
-                                <Building2 className="w-6 h-6" />
+                  <div className="space-y-6">
+                    {/* Assigned Client Mapping Card (Full Width) */}
+                    <div className="p-6 bg-gradient-to-r from-teal-50/70 via-slate-50 to-emerald-50/30 rounded-3xl border border-teal-200 space-y-3 shadow-xs">
+                      <span className="text-teal-800 font-bold uppercase tracking-wider text-xs block">
+                        Assigned Corporate Client / Entity
+                      </span>
+                      {employee.client ? (
+                        <div className="flex items-center justify-between flex-wrap gap-3">
+                          <div className="flex items-center gap-3.5">
+                            <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center font-bold shadow-xs">
+                              <Building2 className="w-6 h-6" />
+                            </div>
+                            <div>
+                              <div className="font-bold text-slate-900 text-lg">
+                                {employee.client.companyName}
                               </div>
-                              <div>
-                                <div className="font-bold text-slate-900 text-base">
-                                  {employee.client.companyName}
-                                </div>
-                                <div className="text-xs text-slate-500 mt-0.5">
-                                  Contact: {employee.client.contactPerson} • {employee.client.mobile}
-                                </div>
+                              <div className="text-sm text-slate-600 mt-0.5">
+                                Contact: {employee.client.contactPerson} • {employee.client.mobile}
                               </div>
                             </div>
-                            <span className="font-mono text-xs font-bold text-teal-800 bg-white px-3.5 py-1.5 rounded-xl border border-teal-200 shadow-xs">
-                              {employee.client.clientId}
-                            </span>
                           </div>
-                        ) : (
-                          <div className="flex items-center gap-2 text-slate-700 font-semibold text-xs">
-                            <Building2 className="w-4 h-4 text-teal-600" />
-                            <span>Growth India Internal Corporate Account (HQ Staff)</span>
-                          </div>
-                        )}
-                      </div>
+                          <span className="font-mono text-sm font-bold text-teal-800 bg-white px-4 py-2 rounded-xl border border-teal-200 shadow-xs">
+                            {employee.client.clientId}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 text-slate-800 font-semibold text-sm">
+                          <Building2 className="w-4 h-4 text-teal-600" />
+                          <span>Growth India Internal Corporate Account (HQ Staff)</span>
+                        </div>
+                      )}
+                    </div>
 
-                      {/* Working Hours & Shift Timing Timeline */}
-                      <div className="p-6 bg-white rounded-3xl border border-slate-200 space-y-4 shadow-xs">
+                    {/* 2-Column Equal-Height Grid: Working Shift + Employment Terms */}
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+                      {/* Left Column (6 cols): Working Hours & Shift Timing Timeline */}
+                      <div className="xl:col-span-6 p-6 bg-white rounded-3xl border border-slate-200 space-y-4 shadow-xs flex flex-col justify-between">
                         <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100">
                           <div className="flex items-center gap-2 font-bold text-xs text-slate-900 uppercase tracking-wider">
                             <Clock className="w-4 h-4 text-teal-600" />
@@ -1389,53 +1297,53 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                       </div>
                     </div>
 
-                    {/* Right Column (5 cols): Employment Details Grid + Remarks */}
-                    <div className="xl:col-span-5 space-y-6">
-                      <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xs">
-                        <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+                    {/* Right Column (6 cols): Employment Details Grid + Remarks */}
+                    <div className="xl:col-span-6 flex flex-col gap-6">
+                      <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs h-full">
+                        <div className="flex items-center gap-2 pb-3 border-b border-slate-200">
                           <Briefcase className="w-4 h-4 text-teal-600" />
-                          <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
-                            Employment Terms & Deployment
+                          <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+                            Employment Terms &amp; Deployment
                           </h3>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-5 gap-x-6">
                           <div className="space-y-1">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Department</span>
-                            <span className="font-semibold text-slate-900 text-xs block">{employee.departmentName || employee.department?.name || 'General Operations'}</span>
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">Department</span>
+                            <span className="font-bold text-slate-900 text-sm block">{employee.departmentName || employee.department?.name || 'General Operations'}</span>
                           </div>
 
                           <div className="space-y-1">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Job Designation</span>
-                            <span className="font-semibold text-slate-900 text-xs block">{employee.designation}</span>
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">Job Designation</span>
+                            <span className="font-bold text-slate-900 text-sm block">{employee.designation}</span>
                           </div>
 
                           <div className="space-y-1">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Work Location</span>
-                            <span className="font-semibold text-slate-900 text-xs block">{employee.jobLocation || employee.location || 'Headquarters'}</span>
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">Work Location</span>
+                            <span className="font-bold text-slate-900 text-sm block">{employee.jobLocation || employee.location || 'Headquarters'}</span>
                           </div>
 
                           <div className="space-y-1">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Official Joining Date</span>
-                            <span className="font-semibold text-slate-900 text-xs block">{new Date(employee.joiningDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">Official Joining Date</span>
+                            <span className="font-bold text-slate-900 text-sm block">{new Date(employee.joiningDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                           </div>
 
                           <div className="space-y-1">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Employment Type</span>
-                            <span className="font-semibold text-slate-900 text-xs block">{employee.employmentType}</span>
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">Employment Type</span>
+                            <span className="font-bold text-slate-900 text-sm block">{employee.employmentType}</span>
                           </div>
 
                           <div className="space-y-1">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">System Enrollment Date</span>
-                            <span className="font-semibold text-slate-900 text-xs block">{new Date(employee.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">System Enrollment Date</span>
+                            <span className="font-bold text-slate-900 text-sm block">{new Date(employee.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                           </div>
                         </div>
                       </div>
 
                       {employee.remarks && (
                         <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-2 shadow-xs">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Remarks & Special Notes</span>
-                          <p className="font-medium text-slate-800 text-xs leading-relaxed">{employee.remarks}</p>
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">Remarks &amp; Special Notes</span>
+                          <p className="font-medium text-slate-800 text-sm leading-relaxed">{employee.remarks}</p>
                         </div>
                       )}
                     </div>
@@ -1603,17 +1511,17 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
 
                       {/* Table of Daily Records */}
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
+                        <table className="w-full text-left text-sm">
                           <thead>
-                            <tr className="border-b border-slate-200 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                              <th className="pb-3 pr-4">Date</th>
-                              <th className="pb-3 px-4">Punch In</th>
-                              <th className="pb-3 px-4">Punch Out</th>
-                              <th className="pb-3 px-4">Total Worked</th>
-                              <th className="pb-3 px-4">Overtime</th>
-                              <th className="pb-3 px-4">Status</th>
-                              <th className="pb-3 px-4">Remarks / Source</th>
-                              <th className="pb-3 pl-4 text-right">Action</th>
+                            <tr className="border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-xs bg-slate-50/80">
+                              <th className="py-3 px-4">Date</th>
+                              <th className="py-3 px-4">Punch In</th>
+                              <th className="py-3 px-4">Punch Out</th>
+                              <th className="py-3 px-4">Total Worked</th>
+                              <th className="py-3 px-4">Overtime</th>
+                              <th className="py-3 px-4">Status</th>
+                              <th className="py-3 px-4">Remarks / Source</th>
+                              <th className="py-3 px-4 text-right">Action</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -1670,26 +1578,28 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
                                         <span className="text-slate-400">-</span>
                                       )}
                                     </td>
-                                    <td className="py-3 px-4">
+                                    <td className="py-3.5 px-4">
                                       <span
-                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase ${
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase ${
                                           isPresent
                                             ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                                             : isLate
                                             ? 'bg-amber-50 text-amber-800 border border-amber-200'
                                             : isHalf
-                                            ? 'bg-orange-50 text-orange-800 border border-orange-200'
+                                            ? 'bg-yellow-50 text-yellow-800 border border-yellow-300'
                                             : isLeave
                                             ? 'bg-purple-50 text-purple-800 border border-purple-200'
                                             : 'bg-rose-50 text-rose-800 border border-rose-200'
                                         }`}
                                       >
                                         <span
-                                          className={`w-1.5 h-1.5 rounded-full ${
-                                            isPresent ? 'bg-emerald-500' : isLate ? 'bg-amber-500' : isHalf ? 'bg-orange-500' : isLeave ? 'bg-purple-500' : 'bg-rose-500'
+                                          className={`w-2 h-2 rounded-full ${
+                                            isPresent ? 'bg-emerald-500' : isLate ? 'bg-amber-500' : isHalf ? 'bg-yellow-400' : isLeave ? 'bg-purple-500' : 'bg-rose-500'
                                           }`}
                                         />
-                                        <span>{r.status}</span>
+                                        <span>
+                                          {isPresent ? 'FULL DAY' : (r.status || '').replace('_', ' ')}
+                                        </span>
                                       </span>
                                     </td>
                                     <td className="py-3 px-4 text-slate-500 max-w-xs truncate" title={r.remarks || ''}>
@@ -2072,31 +1982,31 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
 
                 {/* Tab 4: Audit Information */}
                 {activeTab === 'audit' && (
-                  <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs text-xs">
-                    <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+                  <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs text-sm">
+                    <div className="flex items-center gap-2 pb-3 border-b border-slate-200">
                       <FileText className="w-4 h-4 text-teal-600" />
-                      <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+                      <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
                         System Lifecycle Audit Records
                       </h3>
                     </div>
 
-                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                    <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                         <div>
-                          <span className="text-slate-400 font-bold text-[10px] block">Created By</span>
-                          <span className="font-semibold text-slate-800">{employee.createdBy || 'System Administrator'}</span>
+                          <span className="text-slate-600 font-bold text-xs block mb-1">Created By</span>
+                          <span className="font-bold text-slate-900">{String(employee.createdBy || 'System Administrator').replace(/\s*\(undefined\)/gi, '')}</span>
                         </div>
                         <div>
-                          <span className="text-slate-400 font-bold text-[10px] block">Created Date</span>
-                          <span className="font-semibold text-slate-800">{new Date(employee.createdAt).toLocaleString()}</span>
+                          <span className="text-slate-600 font-bold text-xs block mb-1">Created Date</span>
+                          <span className="font-bold text-slate-900">{new Date(employee.createdAt).toLocaleString()}</span>
                         </div>
                         <div>
-                          <span className="text-slate-400 font-bold text-[10px] block">Last Updated By</span>
-                          <span className="font-semibold text-slate-800">{employee.updatedBy || 'N/A'}</span>
+                          <span className="text-slate-600 font-bold text-xs block mb-1">Last Updated By</span>
+                          <span className="font-bold text-slate-900">{String(employee.updatedBy || 'N/A').replace(/\s*\(undefined\)/gi, '')}</span>
                         </div>
                         <div>
-                          <span className="text-slate-400 font-bold text-[10px] block">Last Updated Date</span>
-                          <span className="font-semibold text-slate-800">{new Date(employee.updatedAt).toLocaleString()}</span>
+                          <span className="text-slate-600 font-bold text-xs block mb-1">Last Updated Date</span>
+                          <span className="font-bold text-slate-900">{new Date(employee.updatedAt).toLocaleString()}</span>
                         </div>
                       </div>
                     </div>

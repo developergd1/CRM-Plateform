@@ -19,7 +19,11 @@ import { formatTo12Hour, formatClockTime } from '@/components/common/TimePicker1
 import { clientCache } from '@/lib/client-cache';
 import { exportAttendanceToExcel } from '@/lib/excel-export';
 
-export const ClientTimesheetsView: React.FC = () => {
+export interface ClientTimesheetsViewProps {
+  onSelectEmployee?: (employeeId: string) => void;
+}
+
+export const ClientTimesheetsView: React.FC<ClientTimesheetsViewProps> = ({ onSelectEmployee }) => {
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -272,7 +276,14 @@ export const ClientTimesheetsView: React.FC = () => {
                   }
 
                   return (
-                    <tr key={r.id} className="interactive-row-hover hover:bg-teal-50/20 transition cursor-pointer">
+                    <tr
+                      key={r.id}
+                      onClick={() => {
+                        const empId = r.employee?.employeeId || r.employeeId;
+                        if (empId && onSelectEmployee) onSelectEmployee(empId);
+                      }}
+                      className="interactive-row-hover hover:bg-teal-50/20 transition cursor-pointer"
+                    >
                       <td className="py-4 px-4 font-mono font-bold text-slate-900">{r.date}</td>
                       <td className="py-4 px-4">
                         <div className="title-interactive-hover font-bold text-slate-900 inline-block">{r.employee?.fullName}</div>

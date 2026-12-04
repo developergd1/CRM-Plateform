@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
+import { getTenantContext, assertEmployeeInTenant } from '@/lib/tenant';
+import { prisma, resolveEmployeeObjectId } from '@/lib/prisma';
+import { sendNotification, sendMultiNotifications } from '@/lib/notifications';
 import {
   getHelpdeskTickets,
   createHelpdeskTicket,
@@ -26,10 +29,11 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') as any;
 
     if (user.role === 'EMPLOYEE') {
-      return NextResponse.json({
-        success: true,
-        tickets: [],
-      });
+      const ownEmpId = user.employeeProfile?.id || user.employeeId;
+      if (!ownEmpId) {
+        return NextResponse.json({ success: true, tickets: [] });
+      }
+      employeeId = ownEmpId;
     }
 
     const tickets = await getHelpdeskTickets({
@@ -54,11 +58,30 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const tenantContext = await getTenantContext(req);
     const body = await req.json();
 
     if (body.type === 'COMMENT') {
       if (!body.ticketId || !body.comment) {
         return NextResponse.json({ error: 'Missing ticketId or comment' }, { status: 400 });
+      }
+      if (user.role === 'EMPLOYEE') {
+        const ownEmpId = user.employeeProfile?.id || user.employeeId;
+        const t = await prisma.helpdeskTicket.findUnique({
+          where: { id: body.ticketId },
+          select: { employeeId: true },
+        });
+        if (!t || !ownEmpId || t.employeeId !== ownEmpId) {
+          return NextResponse.json({ error: 'Forbidden: You can only comment on your own tickets' }, { status: 403 });
+        }
+      } else if (tenantContext?.clientDocId) {
+        const t = await prisma.helpdeskTicket.findUnique({
+          where: { id: body.ticketId },
+          include: { employee: { select: { clientId: true } } },
+        });
+        if (!t || t.employee?.clientId !== tenantContext.clientDocId) {
+          return NextResponse.json({ error: 'Forbidden: Ticket does not belong to your organization' }, { status: 403 });
+        }
       }
 
       const comment = await addHelpdeskComment(
@@ -71,6 +94,33 @@ export async function POST(req: NextRequest) {
         }
       );
 
+      const tDoc = await prisma.helpdeskTicket.findUnique({
+        where: { id: body.ticketId },
+        include: { employee: { select: { id: true, fullName: true, clientId: true } } },
+      });
+      if (tDoc) {
+        if (user.role === 'EMPLOYEE') {
+          await sendMultiNotifications([tDoc.employee?.clientId, 'ADMIN'], {
+            title: `Ticket Reply from ${tDoc.employee?.fullName || 'Employee'}`,
+            message: `${tDoc.ticketNumber}: "${body.comment.slice(0, 120)}"`,
+            category: 'WORKFORCE',
+            entityType: 'HELPDESK',
+            entityId: tDoc.id,
+            actionUrl: '/client?tab=hrm-helpdesk',
+          });
+        } else {
+          await sendNotification({
+            recipientId: tDoc.employeeId,
+            title: `HR Reply on ${tDoc.ticketNumber}`,
+            message: `${user.fullName || 'HR'} replied: "${body.comment.slice(0, 120)}"`,
+            category: 'WORKFORCE',
+            entityType: 'HELPDESK',
+            entityId: tDoc.id,
+            actionUrl: '/employee?tab=helpdesk',
+          });
+        }
+      }
+
       return NextResponse.json({ success: true, comment });
     }
 
@@ -81,6 +131,15 @@ export async function POST(req: NextRequest) {
 
       if (!body.ticketId || !body.status) {
         return NextResponse.json({ error: 'Missing ticketId or status' }, { status: 400 });
+      }
+      if (tenantContext?.clientDocId) {
+        const t = await prisma.helpdeskTicket.findUnique({
+          where: { id: body.ticketId },
+          include: { employee: { select: { clientId: true } } },
+        });
+        if (!t || t.employee?.clientId !== tenantContext.clientDocId) {
+          return NextResponse.json({ error: 'Forbidden: Ticket does not belong to your organization' }, { status: 403 });
+        }
       }
 
       const ticket = await updateHelpdeskStatus(
@@ -122,6 +181,21 @@ export async function POST(req: NextRequest) {
         fullName: user.fullName || 'Employee',
       }
     );
+
+    const resolvedEmpId = await resolveEmployeeObjectId(targetEmployeeId) || targetEmployeeId;
+    const empRecord = await prisma.employee.findUnique({
+      where: { id: resolvedEmpId },
+      select: { fullName: true, employeeId: true, clientId: true },
+    });
+
+    await sendMultiNotifications([empRecord?.clientId, 'ADMIN'], {
+      title: `New Helpdesk Ticket from ${empRecord?.fullName || user.fullName || 'Employee'}`,
+      message: `${empRecord?.fullName || 'Employee'} (${empRecord?.employeeId || ''}) opened ${ticket.ticketNumber}: "${body.subject}"`,
+      category: 'WORKFORCE',
+      entityType: 'HELPDESK',
+      entityId: ticket.id,
+      actionUrl: '/client?tab=hrm-helpdesk',
+    });
 
     return NextResponse.json({ success: true, ticket }, { status: 201 });
   } catch (error: any) {

@@ -161,11 +161,13 @@ export const DocumentsKycView: React.FC<DocumentsKycViewProps> = ({
     }
   };
 
+  const q = (search || '').toLowerCase();
   const filteredDocuments = documents.filter((doc) => {
+    if (!q) return true;
     return (
-      doc.employeeName.toLowerCase().includes(search.toLowerCase()) ||
-      doc.employeeId.toLowerCase().includes(search.toLowerCase()) ||
-      doc.title.toLowerCase().includes(search.toLowerCase())
+      (doc.employeeName || '').toLowerCase().includes(q) ||
+      (doc.employeeId || '').toLowerCase().includes(q) ||
+      (doc.title || '').toLowerCase().includes(q)
     );
   });
 

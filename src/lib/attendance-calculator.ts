@@ -76,7 +76,7 @@ export function calculateAttendanceMetrics(
     currentStatus = arg8;
   }
 
-  const now = new Date();
+  const now = (arg1 && typeof arg1 === 'object' && 'now' in arg1 && arg1.now) ? new Date(arg1.now) : new Date();
   const checkIn = checkInTime ? new Date(checkInTime) : null;
   const checkOut = checkOutTime ? new Date(checkOutTime) : null;
   const login = loginTime ? new Date(loginTime) : null;
@@ -118,22 +118,29 @@ export function calculateAttendanceMetrics(
   // 6. Shift and Late check
   let lateMinutes = 0;
   let isLate = false;
-  if (checkIn && policy?.shiftStartTime) {
-    const [shiftH, shiftM] = policy.shiftStartTime.split(':').map(Number);
-    const graceTime = new Date(checkIn);
-    graceTime.setHours(shiftH, shiftM + (policy.gracePeriodMinutes || 15), 0, 0);
+  const shiftStart = policy?.shiftStartTime;
+  const isFlexibleShift = !shiftStart || shiftStart === 'FLEXIBLE' || shiftStart === 'NONE';
+  if (checkIn && !isFlexibleShift) {
+    const [shiftH, shiftM] = shiftStart.split(':').map(Number);
+    if (!Number.isNaN(shiftH) && !Number.isNaN(shiftM)) {
+      const graceMins = policy.gracePeriodMinutes ?? 15;
+      const graceTime = new Date(checkIn);
+      graceTime.setHours(shiftH, shiftM + graceMins, 0, 0);
 
-    if (checkIn > graceTime) {
-      isLate = true;
-      const shiftStartTime = new Date(checkIn);
-      shiftStartTime.setHours(shiftH, shiftM, 0, 0);
-      lateMinutes = Math.max(0, Math.floor((checkIn.getTime() - shiftStartTime.getTime()) / 60000));
+      if (checkIn > graceTime) {
+        isLate = true;
+        const shiftStartTime = new Date(checkIn);
+        shiftStartTime.setHours(shiftH, shiftM, 0, 0);
+        lateMinutes = Math.max(0, Math.floor((checkIn.getTime() - shiftStartTime.getTime()) / 60000));
+      }
     }
   }
 
   // 7. Early Exit and Overtime
-  const requiredSeconds = (policy?.requiredDailyHours || 8) * 3600;
-  const halfDaySeconds = (policy?.halfDayThresholdHours || 4.5) * 3600;
+  const reqDailyHours = policy?.requiredDailyHours ?? 8;
+  const halfDayHours = policy?.halfDayThresholdHours ?? 4.5;
+  const requiredSeconds = reqDailyHours * 3600;
+  const halfDaySeconds = halfDayHours * 3600;
 
   const isEarlyCheckout = checkOut !== null && netWorkSeconds < requiredSeconds - 1800; // 30m buffer
   const overtimeMinutes = checkOut !== null && netWorkSeconds > requiredSeconds
@@ -149,17 +156,15 @@ export function calculateAttendanceMetrics(
       resolvedStatus = isLate ? 'LATE' : (currentStatus === 'WFH' ? 'WFH' : 'PRESENT');
     } else if (netWorkSeconds >= halfDaySeconds) {
       resolvedStatus = 'HALF_DAY';
-    } else if (netWorkSeconds < 3600) {
-      resolvedStatus = 'EARLY_EXIT';
     } else {
-      resolvedStatus = 'HALF_DAY';
+      resolvedStatus = 'EARLY_EXIT';
     }
   } else if (!checkOut && attendanceDurationSeconds > 0) {
     resolvedStatus = isLate ? 'LATE' : (currentStatus === 'WFH' ? 'WFH' : 'PRESENT');
   }
 
   return {
-    scheduledHours: policy?.requiredDailyHours || 8,
+    scheduledHours: reqDailyHours,
     sessionDurationSeconds,
     attendanceDurationSeconds,
     attendanceMinutes,

@@ -1,10 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { prisma, isValidObjectId } from '@/lib/prisma';
 import { getSessionUser, invalidateSessionUserCache } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 
 interface RouteContext {
   params: { id: string };
+}
+
+async function isInvitationAuthorized(user: any, invitation: any): Promise<boolean> {
+  const isAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_HR';
+  if (isAdmin) return true;
+  if (invitation.inviterUserId === user.id) return true;
+  if (user.role === 'CLIENT') {
+    const clientRecord = await prisma.client.findFirst({
+      where: {
+        OR: [
+          { userId: user.id },
+          ...(user.clientId ? [{ clientId: user.clientId }] : []),
+          ...(isValidObjectId(user.clientId) ? [{ id: user.clientId }] : []),
+          ...(user.parentClientId ? [{ clientId: user.parentClientId }] : []),
+          ...(isValidObjectId(user.parentClientId) ? [{ id: user.parentClientId }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    if (clientRecord?.id && invitation.clientId === clientRecord.id) return true;
+  }
+  return Boolean(user.clientId && invitation.clientId === user.clientId);
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
@@ -27,10 +49,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     }
 
     // Check authority: user must be admin or the client who invited
-    const isAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_HR';
-    const isOwnerClient = invitation.inviterUserId === user.id || (user.clientId && invitation.clientId === user.clientId);
-
-    if (!isAdmin && !isOwnerClient) {
+    if (!(await isInvitationAuthorized(user, invitation))) {
       return NextResponse.json({ error: 'Forbidden: You cannot modify this invitation' }, { status: 403 });
     }
 
@@ -133,10 +152,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: 'Invitation not found' }, { status: 404 });
     }
 
-    const isAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_HR';
-    const isOwnerClient = invitation.inviterUserId === user.id || (user.clientId && invitation.clientId === user.clientId);
-
-    if (!isAdmin && !isOwnerClient) {
+    if (!(await isInvitationAuthorized(user, invitation))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -184,10 +200,7 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: 'Invitation not found' }, { status: 404 });
     }
 
-    const isAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_HR';
-    const isOwnerClient = invitation.inviterUserId === user.id || (user.clientId && invitation.clientId === user.clientId);
-
-    if (!isAdmin && !isOwnerClient) {
+    if (!(await isInvitationAuthorized(user, invitation))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

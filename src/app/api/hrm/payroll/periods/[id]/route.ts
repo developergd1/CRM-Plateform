@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
+import { getTenantContext, checkModuleAccess } from '@/lib/tenant';
 import { getPayrollPeriodDetail } from '@/services/hrm/payroll.service';
 
 export async function GET(
@@ -12,7 +13,11 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const period = await getPayrollPeriodDetail(params.id);
+    const moduleForbidden = checkModuleAccess(user, 'HRM');
+    if (moduleForbidden) return moduleForbidden;
+
+    const tenantContext = await getTenantContext(req);
+    const period = await getPayrollPeriodDetail(params.id, tenantContext?.clientDocId);
     if (!period) {
       return NextResponse.json({ error: 'Payroll period not found' }, { status: 404 });
     }

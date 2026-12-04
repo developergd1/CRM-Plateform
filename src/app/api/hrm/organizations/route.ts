@@ -1,11 +1,146 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
+import { getTenantContext } from '@/lib/tenant';
+import { getHrmConfiguration, updateHrmConfiguration } from '@/services/hrm/config.service';
 import { hrmStore, HrmTenant } from '@/lib/hrmStore';
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const tenantContext = await getTenantContext(req);
+    const { searchParams } = new URL(req.url);
+
+    // Live Organization Units payload (real DB departments + counts, designations, and working days)
+    if (searchParams.get('mode') === 'units') {
+      const targetClientId = tenantContext?.clientDocId || null;
+      const empWhere: any = {
+        employeeId: { not: 'GI-EMP-000001' },
+        ...(targetClientId ? { clientId: targetClientId } : {}),
+      };
+
+      const [employees, dbDepartments, hrmConfig] = await Promise.all([
+        prisma.employee.findMany({
+          where: empWhere,
+          include: { department: true },
+        }),
+        prisma.department.findMany({ orderBy: { name: 'asc' } }),
+        getHrmConfiguration(targetClientId),
+      ]);
+
+      // Read extra persisted org metadata (workDays, customDepartments, customDesignations) from HrmConfiguration
+      let orgMeta: any = {};
+      try {
+        const rawCfg = (await prisma.$runCommandRaw({
+          find: 'HrmConfiguration',
+          filter: { _id: { $oid: hrmConfig.id } },
+          limit: 1,
+        })) as any;
+        const doc = rawCfg?.cursor?.firstBatch?.[0];
+        if (doc?.orgMeta) {
+          orgMeta = typeof doc.orgMeta === 'string' ? JSON.parse(doc.orgMeta) : doc.orgMeta;
+        }
+      } catch {
+        // fallback to defaults
+      }
+
+      const workDays: string[] =
+        Array.isArray(orgMeta.workDays) && orgMeta.workDays.length > 0
+          ? orgMeta.workDays
+          : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+      // Build live department map from real onboarded employees + DB departments
+      const deptMap = new Map<string, { id: string; name: string; code: string; manager: string; employees: number }>();
+
+      for (const emp of employees) {
+        const dName = (emp.department?.name || emp.departmentName || 'General').trim();
+        const key = dName.toLowerCase();
+        const existing = deptMap.get(key);
+        if (existing) {
+          if (emp.status === 'ACTIVE') existing.employees += 1;
+        } else {
+          const matchedDb = dbDepartments.find(
+            (d) => d.id === emp.departmentId || d.name.toLowerCase() === key
+          );
+          deptMap.set(key, {
+            id: matchedDb?.id || emp.departmentId || `dept-${key.replace(/[^a-z0-9]+/g, '-')}`,
+            name: matchedDb?.name || dName,
+            code: matchedDb?.code || dName.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase() || 'DEPT',
+            manager: orgMeta.deptManagers?.[key] || 'Assigned Lead',
+            employees: emp.status === 'ACTIVE' ? 1 : 0,
+          });
+        }
+      }
+
+      // Include any client-created departments stored in orgMeta.customDepartments even if 0 staff yet
+      const customDepts: any[] = Array.isArray(orgMeta.customDepartments) ? orgMeta.customDepartments : [];
+      for (const cd of customDepts) {
+        const key = String(cd.name || '').trim().toLowerCase();
+        if (key && !deptMap.has(key)) {
+          deptMap.set(key, {
+            id: cd.id,
+            name: cd.name,
+            code: cd.code,
+            manager: cd.manager || 'Unassigned',
+            employees: 0,
+          });
+        } else if (key && deptMap.has(key) && cd.manager && cd.manager !== 'Unassigned') {
+          deptMap.get(key)!.manager = cd.manager;
+        }
+      }
+
+      // Build live designations from onboarded employees + customDesignations
+      const desigMap = new Map<string, { id: string; title: string; department: string; level: string; staffCount: number }>();
+      for (const emp of employees) {
+        const title = (emp.designation || '').trim();
+        if (!title) continue;
+        const key = title.toLowerCase();
+        const existing = desigMap.get(key);
+        if (existing) {
+          existing.staffCount += 1;
+        } else {
+          const lower = key;
+          const level =
+            lower.includes('vp') || lower.includes('chief') || lower.includes('cto') || lower.includes('director') || lower.includes('head')
+              ? 'Executive'
+              : lower.includes('senior') || lower.includes('lead') || lower.includes('manager')
+              ? 'Senior'
+              : 'Mid-Level';
+          desigMap.set(key, {
+            id: `des-${key.replace(/[^a-z0-9]+/g, '-')}`,
+            title,
+            department: emp.department?.name || emp.departmentName || 'General',
+            level,
+            staffCount: 1,
+          });
+        }
+      }
+
+      const customDesigs: any[] = Array.isArray(orgMeta.customDesignations) ? orgMeta.customDesignations : [];
+      for (const cdes of customDesigs) {
+        const key = String(cdes.title || '').trim().toLowerCase();
+        if (key && !desigMap.has(key)) {
+          desigMap.set(key, {
+            id: cdes.id,
+            title: cdes.title,
+            department: cdes.department || 'General',
+            level: cdes.level || 'Mid-Level',
+            staffCount: 0,
+          });
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        workDays,
+        workingDaysPerMonth: hrmConfig.workingDaysPerMonth || 26,
+        departments: Array.from(deptMap.values()),
+        designations: Array.from(desigMap.values()),
+      });
+    }
     
     // Fetch real clients from database
     const dbClients = await prisma.client.findMany({
@@ -41,12 +176,13 @@ export async function GET(req: NextRequest) {
       ],
     }));
 
-    // If client user, return ONLY their own tenant
-    if (user?.role === 'CLIENT') {
-      const myTenant = clientTenants.find((t) => t.id === user.clientId || t.slug.includes(user.clientId?.toLowerCase() || ''));
+    // If client user, return ONLY their own tenant (strictly never leak another client's tenant)
+    if (user.role === 'CLIENT') {
+      const targetId = tenantContext?.clientDocId;
+      const myTenant = targetId ? clientTenants.find((t) => t.id === targetId) : null;
       return NextResponse.json({
         success: true,
-        tenants: myTenant ? [myTenant] : clientTenants.slice(0, 1),
+        tenants: myTenant ? [myTenant] : [],
       });
     }
 
@@ -130,5 +266,126 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const tenantContext = await getTenantContext(req);
+    const targetClientId = tenantContext?.clientDocId || null;
+    const hrmConfig = await getHrmConfiguration(targetClientId);
+
+    let orgMeta: any = {};
+    try {
+      const rawCfg = (await prisma.$runCommandRaw({
+        find: 'HrmConfiguration',
+        filter: { _id: { $oid: hrmConfig.id } },
+        limit: 1,
+      })) as any;
+      const doc = rawCfg?.cursor?.firstBatch?.[0];
+      if (doc?.orgMeta) {
+        orgMeta = typeof doc.orgMeta === 'string' ? JSON.parse(doc.orgMeta) : doc.orgMeta;
+      }
+    } catch {
+      orgMeta = {};
+    }
+
+    const body = await req.json();
+
+    if (body.action === 'UPDATE_WORK_DAYS') {
+      const workDays: string[] = Array.isArray(body.workDays) ? body.workDays : [];
+      const workingDaysPerMonth = Number(body.workingDaysPerMonth) || (workDays.length >= 6 ? 26 : 22);
+      if (workDays.length === 0) {
+        return NextResponse.json({ error: 'Select at least 1 working day' }, { status: 400 });
+      }
+
+      await updateHrmConfiguration(
+        { workingDaysPerMonth },
+        targetClientId,
+        { id: user.id, fullName: user.fullName || 'Client' }
+      );
+
+      orgMeta.workDays = workDays;
+      await prisma.$runCommandRaw({
+        update: 'HrmConfiguration',
+        updates: [{ q: { _id: { $oid: hrmConfig.id } }, u: { $set: { orgMeta: JSON.stringify(orgMeta) } } }],
+      });
+
+      return NextResponse.json({ success: true, workDays, workingDaysPerMonth });
+    }
+
+    if (body.action === 'ADD_DEPARTMENT') {
+      const name = String(body.name || '').trim();
+      const code = String(body.code || '').trim().toUpperCase();
+      const manager = String(body.manager || 'Unassigned').trim();
+      if (!name || !code) {
+        return NextResponse.json({ error: 'Department Name and Code are required' }, { status: 400 });
+      }
+
+      // Ensure DB department exists and link matching employees
+      let dbDept = await prisma.department.findFirst({
+        where: { OR: [{ name: { equals: name, mode: 'insensitive' } }, { code }] },
+      });
+      if (!dbDept) {
+        dbDept = await prisma.department.create({
+          data: { name, code, description: `Managed by ${manager}` },
+        });
+      }
+
+      // Link any existing employees of this client whose departmentName matches
+      await prisma.employee.updateMany({
+        where: {
+          ...(targetClientId ? { clientId: targetClientId } : {}),
+          departmentName: { equals: name, mode: 'insensitive' },
+        },
+        data: { departmentId: dbDept.id },
+      });
+
+      const customDepts: any[] = Array.isArray(orgMeta.customDepartments) ? orgMeta.customDepartments : [];
+      if (!customDepts.some((d) => String(d.name).toLowerCase() === name.toLowerCase())) {
+        customDepts.push({ id: dbDept.id, name: dbDept.name, code: dbDept.code, manager });
+      }
+      orgMeta.customDepartments = customDepts;
+      orgMeta.deptManagers = { ...(orgMeta.deptManagers || {}), [name.toLowerCase()]: manager };
+
+      await prisma.$runCommandRaw({
+        update: 'HrmConfiguration',
+        updates: [{ q: { _id: { $oid: hrmConfig.id } }, u: { $set: { orgMeta: JSON.stringify(orgMeta) } } }],
+      });
+
+      return NextResponse.json({ success: true, department: { ...dbDept, manager } });
+    }
+
+    if (body.action === 'ADD_DESIGNATION') {
+      const title = String(body.title || '').trim();
+      const department = String(body.department || 'General').trim();
+      const level = String(body.level || 'Mid-Level').trim();
+      if (!title) {
+        return NextResponse.json({ error: 'Designation title is required' }, { status: 400 });
+      }
+
+      const customDesigs: any[] = Array.isArray(orgMeta.customDesignations) ? orgMeta.customDesignations : [];
+      const newDesig = { id: `des-${Date.now()}`, title, department, level };
+      if (!customDesigs.some((d) => String(d.title).toLowerCase() === title.toLowerCase())) {
+        customDesigs.push(newDesig);
+      }
+      orgMeta.customDesignations = customDesigs;
+
+      await prisma.$runCommandRaw({
+        update: 'HrmConfiguration',
+        updates: [{ q: { _id: { $oid: hrmConfig.id } }, u: { $set: { orgMeta: JSON.stringify(orgMeta) } } }],
+      });
+
+      return NextResponse.json({ success: true, designation: newDesig });
+    }
+
+    return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
   }
 }

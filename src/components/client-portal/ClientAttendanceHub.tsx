@@ -11,11 +11,13 @@ import { ClientWorkforceView } from './ClientWorkforceView';
 export interface ClientAttendanceHubProps {
   initialSubTab?: string;
   onSubTabChange?: (tab: string) => void;
+  onSelectEmployee?: (employeeId: string) => void;
 }
 
 export const ClientAttendanceHub: React.FC<ClientAttendanceHubProps> = ({
   initialSubTab = 'attendance',
   onSubTabChange,
+  onSelectEmployee,
 }) => {
   const [subTab, setSubTab] = useState<string>(() => {
     if (initialSubTab === 'timesheets' || initialSubTab === 'reports' || initialSubTab === 'workforce') {
@@ -86,8 +88,8 @@ export const ClientAttendanceHub: React.FC<ClientAttendanceHubProps> = ({
       </div>
 
       {/* Render Active View */}
-      {subTab === 'attendance' && <ClientAttendanceView key={`hub-attendance-${suiteRefreshKey}`} />}
-      {subTab === 'timesheets' && <ClientTimesheetsView key={`hub-timesheets-${suiteRefreshKey}`} />}
+      {subTab === 'attendance' && <ClientAttendanceView key={`hub-attendance-${suiteRefreshKey}`} onSelectEmployee={onSelectEmployee} />}
+      {subTab === 'timesheets' && <ClientTimesheetsView key={`hub-timesheets-${suiteRefreshKey}`} onSelectEmployee={onSelectEmployee} />}
       {subTab === 'reports' && <ClientReportsView key={`hub-reports-${suiteRefreshKey}`} />}
       {subTab === 'workforce' && <ClientWorkforceView key={`hub-workforce-${suiteRefreshKey}`} />}
     </div>

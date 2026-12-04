@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma, isValidObjectId } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { hrmStore, HrmAttendance } from '@/lib/hrmStore';
+import { syncAutoAbsentAttendance } from '@/services/hrm/attendance-sync.service';
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,6 +23,12 @@ export async function GET(req: NextRequest) {
     if (!clientDocId && tenantParam && tenantParam !== 'ten-growth-india' && !tenantParam.startsWith('ten-')) {
       clientDocId = await resolveClientObjectId(tenantParam);
     }
+
+    const [yStr, mStr] = (monthParam || '').split('-');
+    await syncAutoAbsentAttendance({
+      clientId: clientDocId,
+      ...(yStr && mStr ? { year: Number(yStr), month: Number(mStr) } : {}),
+    });
 
     const where: any = {
       ...(clientDocId ? { employee: { clientId: clientDocId } } : (tenantContext?.isAdmin ? {} : { employee: { clientId: null } })),
@@ -101,17 +108,33 @@ export async function POST(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    const { getTenantContext, assertEmployeeInTenant } = await import('@/lib/tenant');
+    const { isAdminOrHR } = await import('@/lib/rbac');
+    const tenantContext = await getTenantContext(req);
     const body = await req.json();
     const dateStr = body.date || new Date().toISOString().split('T')[0];
 
+    const ownEmpId = user.employeeProfile?.id || user.employeeId;
+    if (user.role === 'EMPLOYEE' && body.employeeId && body.employeeId !== ownEmpId && body.employeeId !== user.employeeProfile?.id && body.employeeId !== user.employeeId) {
+      return NextResponse.json({ error: 'Forbidden: Employees can only log their own attendance.' }, { status: 403 });
+    }
+    if (user.role === 'CLIENT' && body.employeeId && tenantContext?.clientDocId) {
+      const allowed = await assertEmployeeInTenant(body.employeeId, tenantContext.clientDocId);
+      if (!allowed) {
+        return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization.' }, { status: 403 });
+      }
+    } else if (!isAdminOrHR(user.role) && user.role !== 'CLIENT' && user.role !== 'EMPLOYEE') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     // Resolve employee in database
-    const targetEmpIdentifier = body.employeeId || user.employeeProfile?.id || user.employeeId;
+    const targetEmpIdentifier = user.role === 'EMPLOYEE' ? ownEmpId : (body.employeeId || ownEmpId);
     let employee = await prisma.employee.findFirst({
       where: {
         OR: [
           ...(isValidObjectId(targetEmpIdentifier) ? [{ id: targetEmpIdentifier }] : []),
-          { employeeId: targetEmpIdentifier },
-          { userId: user.id },
+          ...(targetEmpIdentifier ? [{ employeeId: targetEmpIdentifier }] : []),
+          ...(user.role === 'EMPLOYEE' ? [{ userId: user.id }] : []),
         ],
       },
     });

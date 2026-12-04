@@ -16,6 +16,7 @@ import {
   Eye,
   ShieldCheck,
 } from 'lucide-react';
+import { downloadPayslipPdf } from '@/lib/payroll-export';
 
 export const EmployeePayrollView: React.FC = () => {
   const { user } = useAuth();
@@ -128,11 +129,11 @@ export const EmployeePayrollView: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 shadow-xs cursor-pointer"
+                  onClick={() => downloadPayslipPdf(selectedSlip, user?.companyName || 'Growth India Enterprise')}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-[#0D9488] hover:bg-[#0F766E] rounded-xl text-xs font-bold text-white shadow-xs cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Print Slip</span>
+                  <span>Download Payslip PDF</span>
                 </button>
               </div>
 
@@ -144,28 +145,49 @@ export const EmployeePayrollView: React.FC = () => {
                     Earnings
                   </div>
                   <div className="space-y-2 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Basic Salary</span>
-                      <span className="font-bold text-slate-800 font-mono">
-                        ₹{((selectedSlip.grossPay || 45000) * 0.5).toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">House Rent Allowance (HRA)</span>
-                      <span className="font-bold text-slate-800 font-mono">
-                        ₹{((selectedSlip.grossPay || 45000) * 0.3).toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Special Allowances</span>
-                      <span className="font-bold text-slate-800 font-mono">
-                        ₹{((selectedSlip.grossPay || 45000) * 0.2).toLocaleString('en-IN')}
-                      </span>
-                    </div>
+                    {selectedSlip.payrollRecord?.earningsItems?.length > 0 ? (
+                      selectedSlip.payrollRecord.earningsItems.map((item: any) => (
+                        <div key={item.id} className="flex justify-between">
+                          <span className="text-slate-600">{item.componentName}</span>
+                          <span className="font-bold text-slate-900 font-mono">
+                            ₹{(item.actualAmount || 0).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">Basic Salary</span>
+                          <span className="font-bold text-slate-900 font-mono">
+                            ₹{(selectedSlip.payrollRecord?.basic ?? Math.round((selectedSlip.grossEarnings || selectedSlip.grossPay || 0) * 0.5)).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">House Rent Allowance (HRA)</span>
+                          <span className="font-bold text-slate-900 font-mono">
+                            ₹{(selectedSlip.payrollRecord?.hra ?? Math.round((selectedSlip.grossEarnings || selectedSlip.grossPay || 0) * 0.2)).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">Special Allowances</span>
+                          <span className="font-bold text-slate-900 font-mono">
+                            ₹{(selectedSlip.payrollRecord?.allowances ?? Math.round((selectedSlip.grossEarnings || selectedSlip.grossPay || 0) * 0.3)).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                    {(selectedSlip.payrollRecord?.reimbursements || 0) > 0 && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Approved Reimbursements</span>
+                        <span className="font-bold font-mono">
+                          +₹{selectedSlip.payrollRecord.reimbursements.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between pt-2 border-t border-slate-200 font-bold">
                       <span className="text-slate-900">Gross Earnings</span>
                       <span className="text-growth-teal font-black font-mono">
-                        ₹{(selectedSlip.grossPay || 45000).toLocaleString('en-IN')}
+                        ₹{(selectedSlip.grossEarnings ?? selectedSlip.grossPay ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
@@ -174,38 +196,64 @@ export const EmployeePayrollView: React.FC = () => {
                 {/* Deductions */}
                 <div className="p-5 bg-slate-50/70 border border-slate-200 rounded-2xl space-y-3">
                   <div className="text-xs font-black text-slate-900 uppercase tracking-wider border-b border-slate-200 pb-2">
-                    Statutory Deductions
+                    Statutory & Other Deductions
                   </div>
                   <div className="space-y-2 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Provident Fund (PF)</span>
-                      <span className="font-bold text-slate-800 font-mono">₹1,800</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Professional Tax (PT)</span>
-                      <span className="font-bold text-slate-800 font-mono">₹200</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">TDS / Income Tax</span>
-                      <span className="font-bold text-slate-800 font-mono">₹0</span>
-                    </div>
+                    {selectedSlip.payrollRecord?.deductionItems?.length > 0 ? (
+                      selectedSlip.payrollRecord.deductionItems.map((item: any) => (
+                        <div key={item.id} className="flex justify-between">
+                          <span className="text-slate-600">{item.componentName}</span>
+                          <span className="font-bold text-slate-900 font-mono">
+                            ₹{(item.amount || 0).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">Provident Fund (PF)</span>
+                          <span className="font-bold text-slate-900 font-mono">
+                            ₹{(selectedSlip.payrollRecord?.pfEmployee ?? 0).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">Professional Tax (PT)</span>
+                          <span className="font-bold text-slate-900 font-mono">
+                            ₹{(selectedSlip.payrollRecord?.pt ?? 0).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">TDS / Income Tax</span>
+                          <span className="font-bold text-slate-900 font-mono">
+                            ₹{(selectedSlip.payrollRecord?.tds ?? 0).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </>
+                    )}
                     <div className="flex justify-between pt-2 border-t border-slate-200 font-bold">
                       <span className="text-slate-900">Total Deductions</span>
-                      <span className="text-rose-600 font-black font-mono">₹2,000</span>
+                      <span className="text-rose-600 font-black font-mono">
+                        ₹{(selectedSlip.totalDeductions ?? 0).toLocaleString('en-IN')}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* Net Disbursed Highlight */}
-              <div className="p-5 bg-gradient-to-r from-teal-50 to-emerald-50 border border-teal-200 rounded-2xl flex items-center justify-between">
+              <div className="p-5 bg-gradient-to-r from-teal-50 to-emerald-50 border border-teal-200 rounded-2xl flex items-center justify-between gap-4">
                 <div>
                   <span className="text-xs font-bold text-teal-800 uppercase tracking-wider">Net Monthly Salary</span>
                   <div className="text-2xl font-black text-growth-teal font-mono mt-0.5">
-                    ₹{(selectedSlip.netPay || (selectedSlip.grossPay || 45000) - 2000).toLocaleString('en-IN')}
+                    ₹{(selectedSlip.netSalary ?? selectedSlip.netPay ?? 0).toLocaleString('en-IN')}
                   </div>
+                  {(selectedSlip.netSalaryWords || selectedSlip.netPayInWords) && (
+                    <p className="text-xs text-teal-700 font-medium italic mt-0.5">
+                      {selectedSlip.netSalaryWords || selectedSlip.netPayInWords}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-white px-3 py-1.5 rounded-xl border border-emerald-200 shadow-xs">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-white px-3 py-1.5 rounded-xl border border-emerald-200 shadow-xs shrink-0">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
                   <span>Approved & Disbursed</span>
                 </div>

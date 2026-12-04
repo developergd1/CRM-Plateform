@@ -15,28 +15,24 @@ export async function GET(req: NextRequest) {
     const employeeId = searchParams.get('employeeId') || '';
 
     const where: any = {};
+    const { isAdminOrHR } = await import('@/lib/rbac');
+    const { getTenantContext } = await import('@/lib/tenant');
 
-    // Role-based scoping: If user is CLIENT, only return block history of their employees
-    if (user.role === 'CLIENT') {
-      const clientRecord = await prisma.client.findFirst({
-        where: {
-          OR: [
-            { userId: user.id },
-            ...(user.clientId ? [{ clientId: user.clientId }] : []),
-          ],
-        },
-      });
-      if (clientRecord) {
+    // Role-based scoping: Employees cannot view org-wide block history; Clients see only their own employees
+    if (user.role === 'EMPLOYEE') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    } else if (user.role === 'CLIENT') {
+      const tenantContext = await getTenantContext(req);
+      if (tenantContext?.clientDocId) {
         const clientEmployees = await prisma.employee.findMany({
-          where: { clientId: clientRecord.id },
+          where: { clientId: tenantContext.clientDocId },
           select: { id: true },
         });
-        const clientEmpIds = clientEmployees.map((e) => e.id);
-        where.employeeId = { in: clientEmpIds };
+        where.employeeId = { in: clientEmployees.map((e) => e.id) };
       } else {
         return NextResponse.json({ success: true, histories: [] });
       }
-    } else {
+    } else if (isAdminOrHR(user.role)) {
       const clientIdParam = searchParams.get('clientId');
       if (clientIdParam) {
         const clientEmployees = await prisma.employee.findMany({
@@ -50,6 +46,8 @@ export async function GET(req: NextRequest) {
         });
         where.employeeId = { in: clientEmployees.map((e) => e.id) };
       }
+    } else {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     if (actionType) {
@@ -57,9 +55,14 @@ export async function GET(req: NextRequest) {
     }
 
     if (employeeId) {
-      where.OR = [
-        { employeeId: employeeId },
-        { employee: { employeeId: employeeId } },
+      where.AND = [
+        ...(where.AND || []),
+        {
+          OR: [
+            { employeeId: employeeId },
+            { employee: { employeeId: employeeId } },
+          ],
+        },
       ];
     }
 

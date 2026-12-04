@@ -113,7 +113,7 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
     existingConfig?.tdsOption || 'AUTO'
   );
   const [tdsCustomAmount, setTdsCustomAmount] = useState<number>(
-    existingConfig?.tdsAmount ?? (monthlyCtc >= 50000 ? Math.round(monthlyCtc * 0.05) : 0)
+    existingConfig?.tdsAmount ?? 0
   );
 
   // ESIC Controls
@@ -207,15 +207,10 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
     }
   };
 
-  // Auto-calculated defaults
+  // Auto-calculated defaults (matching Indian Statutory Rules & Section 115BAC New Tax Regime)
   const autoBasic = Math.round(monthlyCtc * 0.5);
   const autoHra = Math.round(autoBasic * 0.4);
   const autoSpecial = Math.max(0, monthlyCtc - (autoBasic + autoHra));
-
-  const autoPf = autoBasic > 15000 ? 1800 : Math.round(autoBasic * 0.12);
-  const autoPt = monthlyCtc > 10000 ? 200 : 0;
-  const autoTds = monthlyCtc >= 50000 ? Math.round(monthlyCtc * 0.05) : 0;
-  const autoEsi = monthlyCtc <= 21000 ? Math.round(monthlyCtc * 0.0075) : 0;
 
   // Active amounts (based on Auto vs Manual choice)
   const effectiveBasic = calcMode === 'MANUAL' && earningsMode === 'CUSTOM' ? basicCustomAmount : autoBasic;
@@ -224,6 +219,24 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
     calcMode === 'MANUAL' && earningsMode === 'CUSTOM'
       ? specialAllowanceCustom
       : Math.max(0, monthlyCtc - (effectiveBasic + effectiveHra));
+
+  const pfWageBase = Math.min(15000, effectiveBasic);
+  const autoPf = Math.round(pfWageBase * 0.12);
+  const autoPt = monthlyCtc > 10000 ? 200 : 0;
+  const autoEsi = monthlyCtc <= 21000 ? Math.ceil(monthlyCtc * 0.0075) : 0;
+
+  const autoTds = (() => {
+    const annualGross = monthlyCtc * 12;
+    const taxableIncome = Math.max(0, annualGross - 75000);
+    if (taxableIncome <= 1200000) return 0;
+    let annualTax = 0;
+    if (taxableIncome > 2400000) annualTax += (taxableIncome - 2400000) * 0.30;
+    if (taxableIncome > 2000000) annualTax += (Math.min(taxableIncome, 2400000) - 2000000) * 0.25;
+    if (taxableIncome > 1600000) annualTax += (Math.min(taxableIncome, 2000000) - 1600000) * 0.20;
+    if (taxableIncome > 1200000) annualTax += (Math.min(taxableIncome, 1600000) - 1200000) * 0.15;
+    annualTax += 400000 * 0.05 + 400000 * 0.10;
+    return Math.round((annualTax * 1.04) / 12);
+  })();
 
   const effectivePf =
     calcMode === 'MANUAL'
@@ -342,24 +355,24 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[92vh] my-auto flex flex-col animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
         {/* Header */}
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 via-white to-slate-50 rounded-t-3xl">
+        <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-50 via-white to-slate-50 rounded-t-3xl shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-[#0D9488]/10 text-[#0D9488] flex items-center justify-center font-black">
               <Banknote className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#0D9488] bg-[#0D9488]/10 px-2 py-0.5 rounded-md">
+                <span className="text-xs font-black uppercase tracking-wider text-[#0D9488] bg-[#0D9488]/10 px-2.5 py-0.5 rounded-md">
                   Payroll Architecture
                 </span>
-                <span className="text-xs font-mono text-slate-400">
+                <span className="text-xs font-mono font-semibold text-slate-600">
                   {employee.employeeId}
                 </span>
               </div>
-              <h2 className="text-lg font-black text-slate-900 tracking-tight">
+              <h2 className="text-lg font-black text-slate-900 tracking-tight mt-0.5">
                 Assign Salary Structure — {employee.fullName}
               </h2>
             </div>
@@ -367,14 +380,14 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content Body - noValidate prevents HTML5 tooltip errors */}
-        <form noValidate onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 text-xs">
+        <form noValidate onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-5 text-sm">
           {errorMsg && (
             <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -391,29 +404,29 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
 
           {/* Section 1: Salary Structure Selection (Clean, Fresh, No Subtitle Clutter) */}
           <div className="space-y-3">
-            <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <label className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
               <Layers className="w-4 h-4 text-[#0D9488]" />
-              <span>Salary Structure & Rate Card</span>
+              <span>Salary Structure &amp; Rate Card</span>
             </label>
 
             {loadingStructures ? (
-              <div className="p-4 rounded-2xl border border-slate-200 text-center text-slate-400 font-semibold">
+              <div className="p-4 rounded-2xl border border-slate-200 text-center text-slate-500 font-semibold">
                 Loading salary structures...
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
                 {structures.map((s) => (
                   <div
                     key={s.id}
                     onClick={() => setSelectedStructureId(s.id)}
-                    className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                    className={`p-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 h-full ${
                       selectedStructureId === s.id
                         ? 'border-[#0D9488] bg-[#0D9488]/5 ring-2 ring-[#0D9488]/20 shadow-xs'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <span className="font-bold text-slate-900">{s.name}</span>
-                    <span className="text-[10px] font-mono font-bold text-slate-500 uppercase px-2 py-0.5 rounded-md bg-slate-100 shrink-0">
+                    <span className="font-bold text-sm text-slate-900">{s.name}</span>
+                    <span className="text-xs font-mono font-bold text-slate-600 uppercase px-2.5 py-1 rounded-md bg-slate-100 shrink-0">
                       {s.code}
                     </span>
                   </div>
@@ -423,51 +436,51 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
           </div>
 
           {/* Section 2: Compensation Numbers (No Unnecessary Subtitles) */}
-          <div className="p-5 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-4">
-            <h3 className="text-xs font-black uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#0D9488]" />
+          <div className="p-5 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-4">
+            <h3 className="text-xs font-black uppercase text-slate-700 tracking-wider flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#0D9488]" />
               <span>Compensation Details</span>
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Annual CTC (₹ / Year) *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2.5 font-bold text-slate-400 text-xs">₹</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-sm">₹</span>
                   <input
                     type="number"
                     min="0"
                     step="any"
                     value={annualCtc || ''}
                     onChange={handleAnnualChange}
-                    className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-xl font-mono font-bold text-slate-900 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-hidden"
+                    className="w-full pl-8 pr-3.5 py-2.5 bg-white border border-slate-300/80 rounded-xl font-mono text-sm font-bold text-slate-900 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-hidden"
                     placeholder="e.g. 600000"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Monthly Gross (₹ / Month) *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2.5 font-bold text-slate-400 text-xs">₹</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-sm">₹</span>
                   <input
                     type="number"
                     min="0"
                     step="any"
                     value={monthlyCtc || ''}
                     onChange={handleMonthlyChange}
-                    className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-xl font-mono font-bold text-[#0D9488] focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-hidden"
+                    className="w-full pl-8 pr-3.5 py-2.5 bg-white border border-slate-300/80 rounded-xl font-mono text-sm font-bold text-[#0D9488] focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-hidden"
                     placeholder="e.g. 50000"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Effective Date *
                 </label>
                 <div className="relative">
@@ -475,7 +488,7 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
                     type="date"
                     value={effectiveFrom}
                     onChange={(e) => setEffectiveFrom(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono font-semibold text-slate-800 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-hidden cursor-pointer"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300/80 rounded-xl font-mono text-sm font-semibold text-slate-900 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-hidden cursor-pointer"
                   />
                 </div>
               </div>
@@ -779,7 +792,7 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Bank Name
                 </label>
                 <input
@@ -787,12 +800,12 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
                   placeholder="e.g. HDFC Bank, ICICI Bank"
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-semibold text-slate-800 focus:border-[#0D9488] outline-hidden"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300/80 rounded-xl text-sm font-semibold text-slate-900 focus:border-[#0D9488] outline-hidden"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Account Number
                 </label>
                 <input
@@ -800,12 +813,12 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
                   value={bankAccount}
                   onChange={(e) => setBankAccount(e.target.value)}
                   placeholder="e.g. 50100234567890"
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono font-semibold text-slate-800 focus:border-[#0D9488] outline-hidden"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300/80 rounded-xl font-mono text-sm font-semibold text-slate-900 focus:border-[#0D9488] outline-hidden"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   IFSC Code
                 </label>
                 <input
@@ -814,25 +827,25 @@ export const AssignSalaryModal: React.FC<AssignSalaryModalProps> = ({
                   onChange={(e) => setBankIfsc(e.target.value.toUpperCase())}
                   placeholder="e.g. HDFC0001234"
                   maxLength={11}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono font-semibold text-slate-800 uppercase focus:border-[#0D9488] outline-hidden"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300/80 rounded-xl font-mono text-sm font-semibold text-slate-900 uppercase focus:border-[#0D9488] outline-hidden"
                 />
               </div>
             </div>
           </div>
 
           {/* Action Footer */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-4 py-2.5 rounded-xl border border-slate-300/80 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Discard
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold transition-all shadow-md shadow-[#0D9488]/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold transition-all shadow-md shadow-[#0D9488]/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {submitting ? (
                 <>
