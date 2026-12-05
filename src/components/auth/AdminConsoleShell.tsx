@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { AdminLoginView } from '@/components/auth/AdminLoginView';
 import { AdminPlatformGateway, PlatformProfile } from '@/components/admin/AdminPlatformGateway';
@@ -10,48 +11,57 @@ import { GrowthIndiaLogo } from '@/components/brand/GrowthIndiaLogo';
 import { ShieldAlert, ArrowLeft, LogOut, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { canAdminAccessPlatform } from '@/lib/rbac';
+import { parseAdminRoute } from '@/lib/routes';
 
 export const AdminConsoleShell: React.FC = () => {
   const { user, loading, logout } = useAuth();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const [mounted, setMounted] = useState(false);
-  const [selectedPlatform, setSelectedPlatform] = useState<PlatformProfile>('GATEWAY');
+
+  const parsedRoute = parseAdminRoute(pathname, searchParams);
+  const selectedPlatform: PlatformProfile = parsedRoute.platform;
 
   useEffect(() => {
     setMounted(true);
-    try {
-      const saved = localStorage.getItem('gi_admin_selected_platform') as any;
-      if (saved === 'EMPLOYEE_MANAGEMENT' || saved === 'CMS') {
-        setSelectedPlatform('CMS');
-      } else if (saved === 'HRM' || saved === 'GATEWAY') {
-        setSelectedPlatform(saved);
-      }
-    } catch {}
   }, []);
+
+  // Redirect legacy /growthIndia/clients/:id or /growthIndia/attendance URLs to canonical paths
+  useEffect(() => {
+    if (parsedRoute.legacyRedirectTo && pathname !== parsedRoute.legacyRedirectTo) {
+      router.replace(parsedRoute.legacyRedirectTo);
+    }
+  }, [parsedRoute.legacyRedirectTo, pathname, router]);
 
   // When user is loaded and delegated, ensure they are directed to an authorized platform
   useEffect(() => {
-    if (user?.isDelegated) {
-      const canCurrent = canAdminAccessPlatform(user, selectedPlatform);
-      if (!canCurrent) {
-        if (canAdminAccessPlatform(user, 'CMS')) {
-          setSelectedPlatform('CMS');
-        } else if (canAdminAccessPlatform(user, 'HRM')) {
-          setSelectedPlatform('HRM');
-        } else {
-          setSelectedPlatform('GATEWAY');
-        }
+    if (!user?.isDelegated) return;
+    if (selectedPlatform === 'GATEWAY') {
+      const canCms = canAdminAccessPlatform(user, 'CMS');
+      const canHrm = canAdminAccessPlatform(user, 'HRM');
+      if (canCms && !canHrm) {
+        router.replace('/growthIndia/cms');
+      } else if (canHrm && !canCms) {
+        router.replace('/growthIndia/hrm/analytics');
       }
     }
-  }, [user, selectedPlatform]);
+  }, [user, selectedPlatform, router]);
 
   const handleSelectPlatform = (platform: PlatformProfile) => {
     if (user?.isDelegated && !canAdminAccessPlatform(user, platform)) {
       return;
     }
-    setSelectedPlatform(platform);
     try {
       localStorage.setItem('gi_admin_selected_platform', platform);
     } catch {}
+    if (platform === 'CMS') {
+      router.push('/growthIndia/cms');
+    } else if (platform === 'HRM') {
+      router.push('/growthIndia/hrm/analytics');
+    } else {
+      router.push('/growthIndia');
+    }
   };
 
   if (!mounted || loading) {
@@ -135,16 +145,60 @@ export const AdminConsoleShell: React.FC = () => {
     </div>
   );
 
+  if (parsedRoute.isUnknown) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-5 shadow-xl">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center font-bold">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-black text-slate-900">Route Not Found</h2>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              The admin route <span className="font-mono font-bold text-slate-800">{pathname}</span> does not exist.
+            </p>
+          </div>
+          <Link
+            href="/growthIndia"
+            className="w-full py-2.5 px-4 bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-xs rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Return to Admin Gateway</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   // Render the Selected Platform Environment with RBAC guard
   switch (selectedPlatform) {
     case 'CMS':
       if (!canAdminAccessPlatform(user, 'CMS')) return renderRestrictedPlatform('Client Management (CMS)');
-      return <CmsPlatformShell onSelectPlatform={handleSelectPlatform} />;
+      return (
+        <CmsPlatformShell
+          onSelectPlatform={handleSelectPlatform}
+          urlTab={parsedRoute.cmsTab}
+          urlClientId={parsedRoute.clientId}
+          urlClientTab={parsedRoute.clientTab}
+          urlEmsTab={parsedRoute.emsTab}
+        />
+      );
     case 'HRM':
       if (!canAdminAccessPlatform(user, 'HRM')) return renderRestrictedPlatform('Enterprise HRM Suite');
-      return <HrmPlatformShell onSelectPlatform={handleSelectPlatform} />;
+      return (
+        <HrmPlatformShell
+          onSelectPlatform={handleSelectPlatform}
+          urlTab={parsedRoute.hrmTab}
+          urlConfigTab={parsedRoute.hrmConfigTab}
+        />
+      );
     case 'GATEWAY':
     default:
-      return <AdminPlatformGateway onSelectPlatform={handleSelectPlatform} />;
+      return (
+        <AdminPlatformGateway
+          onSelectPlatform={handleSelectPlatform}
+          initialAdminTeamOpen={parsedRoute.isAdminTeamOpen}
+        />
+      );
   }
 };

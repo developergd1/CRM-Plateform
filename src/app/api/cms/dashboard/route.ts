@@ -136,7 +136,10 @@ export async function GET(req: NextRequest) {
           totalSubscribedClients: allClientsWithCounts.length,
         },
         recentClients,
-        clientWiseSummary: allClientsWithCounts.slice(0, 10).map((c) => ({
+        clientWiseSummary: [...allClientsWithCounts]
+          .sort((a, b) => (b._count.employees || 0) - (a._count.employees || 0))
+          .slice(0, 10)
+          .map((c) => ({
           id: c.id,
           clientId: c.clientId,
           companyName: c.companyName,

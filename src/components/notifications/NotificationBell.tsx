@@ -39,24 +39,28 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
         rawUrl.startsWith('/workforce') ||
         rawUrl.startsWith('/tasks')
       ) {
-        if (entityType === 'TASK') return '/employee?tab=tasks';
-        if (entityType === 'LEAVE') return '/employee?tab=leave';
-        if (entityType === 'ATTENDANCE') return '/employee?tab=attendance';
-        if (entityType === 'HR_REQUEST' || entityType === 'HELPDESK') return '/employee?tab=helpdesk';
-        if (entityType === 'PAYROLL') return '/employee?tab=payroll';
-        return '/employee';
+        if (entityType === 'TASK') return '/employee/tasks';
+        if (entityType === 'LEAVE') return '/employee/leave';
+        if (entityType === 'ATTENDANCE') return '/employee/attendance';
+        if (entityType === 'HR_REQUEST' || entityType === 'HELPDESK') return '/employee/helpdesk';
+        if (entityType === 'PAYROLL') return '/employee/payroll';
+        return '/employee/dashboard';
       }
-      if (rawUrl.includes('work-regularization')) return '/employee?tab=attendance';
+      if (rawUrl.includes('work-regularization')) return '/employee/regularization';
     } else if (user?.role === 'CLIENT') {
       if (!rawUrl.startsWith('/client')) {
-        if (entityType === 'TASK') return '/client?tab=tasks';
-        if (entityType === 'LEAVE') return '/client?tab=leave';
-        if (entityType === 'ATTENDANCE' || entityType === 'REGULARIZATION') return '/client?tab=attendance';
-        if (entityType === 'EMPLOYEE') return '/client?tab=employees';
-        if (entityType === 'HR_REQUEST' || entityType === 'HELPDESK') return '/client?tab=hrm-helpdesk';
-        if (entityType === 'PAYROLL') return '/client?tab=hrm-payroll';
-        if (entityType === 'RECRUITMENT') return '/client?tab=hrm-recruitment';
-        return '/client';
+        if (entityType === 'TASK') return '/client/tasks';
+        if (entityType === 'LEAVE') return '/client/leave';
+        if (entityType === 'ATTENDANCE' || entityType === 'REGULARIZATION') return '/client/attendance';
+        if (entityType === 'EMPLOYEE') return '/client/employees';
+        if (entityType === 'HR_REQUEST' || entityType === 'HELPDESK') return '/client/hrm/helpdesk';
+        if (entityType === 'PAYROLL') return '/client/hrm/payroll';
+        if (entityType === 'RECRUITMENT') return '/client/hrm/recruitment';
+        return '/client/overview';
+      }
+    } else if (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN_HR') {
+      if (rawUrl.startsWith('/tasks') || rawUrl.startsWith('/workforce')) {
+        return '/growthIndia/cms/clients';
       }
     }
     return rawUrl;
@@ -94,15 +98,18 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ variant = 'l
 
   const markAsRead = async (id: string, actionUrl?: string | null, entityType?: string) => {
     try {
-      await fetch('/api/notifications', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
-      });
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+      const target = notifications.find((n) => n.id === id);
+      if (target && !target.isRead) {
+        await fetch('/api/notifications', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id }),
+        });
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
       const safeUrl = getSafeActionUrl(actionUrl, entityType);
       if (safeUrl) {
         setIsOpen(false);

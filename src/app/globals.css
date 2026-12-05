@@ -7,11 +7,30 @@
   --foreground: #0f172a;
 }
 
+html {
+  font-size: 16px;
+}
+
 body {
   color: var(--foreground);
   background: var(--background);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Site-wide medium readability baseline */
+@layer utilities {
+  .text-xs {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
+  .text-\[10px\],
+  .text-\[11px\] {
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+  }
 }
 
 /* Form controls contrast & autofill support */

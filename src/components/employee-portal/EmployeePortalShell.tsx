@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { parseEmployeeRoute, buildEmployeeUrl } from '@/lib/routes';
 import { GrowthIndiaLogo } from '@/components/brand/GrowthIndiaLogo';
 import { EmployeeAttendanceView } from './EmployeeAttendanceView';
 import { formatTo12Hour } from '@/components/common/TimePicker12';
@@ -48,7 +50,9 @@ import { PresenceTracker } from '../presence/PresenceTracker';
 
 export const EmployeePortalShell: React.FC = () => {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isWorkOpen, setIsWorkOpen] = useState(true);
   const cacheKey = user?.employeeId ? `emp_profile_${user.employeeId}` : null;
@@ -56,26 +60,20 @@ export const EmployeePortalShell: React.FC = () => {
   const [employeeProfile, setEmployeeProfile] = useState<any>(() => initialProfile);
   const [loading, setLoading] = useState(() => !initialProfile);
 
-  // Sync tab with URL search parameters on mount & history navigation (prevents hydration mismatch)
-  useEffect(() => {
-    const syncTabFromUrl = () => {
-      if (typeof window === 'undefined') return;
-      const p = new URLSearchParams(window.location.search).get('tab');
-      if (p === 'dashboard' || p === 'overview') setActiveTab('dashboard');
-      else if (p === 'tasks' || p === 'work-tasks') setActiveTab('work-tasks');
-      else if (p === 'leave' || p === 'work-leave') setActiveTab('work-leave');
-      else if (p === 'regularization' || p === 'work-regularization') setActiveTab('work-regularization');
-      else if (p === 'profile') setActiveTab('profile');
-      else if (p === 'documents' || p === 'vault') setActiveTab('documents');
-      else if (p === 'payroll' || p === 'payslips') setActiveTab('payroll');
-      else if (p === 'helpdesk' || p === 'requests') setActiveTab('helpdesk');
-      else if (p === 'attendance' || p === 'work-today') setActiveTab('work-today');
-    };
+  const parsedRoute = parseEmployeeRoute(pathname, searchParams);
+  const activeTab = parsedRoute.tab;
 
-    syncTabFromUrl();
-    window.addEventListener('popstate', syncTabFromUrl);
-    return () => window.removeEventListener('popstate', syncTabFromUrl);
-  }, []);
+  const setActiveTab = (nextTab: string) => {
+    router.push(buildEmployeeUrl(nextTab));
+  };
+
+  // Redirect legacy /employee?tab=... URLs cleanly to canonical paths
+  useEffect(() => {
+    const tabParam = searchParams?.get('tab');
+    if (pathname === '/employee' && tabParam) {
+      router.replace(buildEmployeeUrl(tabParam));
+    }
+  }, [pathname, searchParams, router]);
 
   useEffect(() => {
     const fetchProfile = async (force = false) => {
@@ -267,8 +265,21 @@ export const EmployeePortalShell: React.FC = () => {
         {/* Main Content Scrollable Area */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 text-slate-800 space-y-6">
           <div className="w-full max-w-[1600px] mx-auto space-y-6">
-            {/* Tab View Switcher */}
-            {activeTab === 'dashboard' ? (
+            {parsedRoute.isUnknown ? (
+              <div className="max-w-md mx-auto my-12 bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-4 shadow-sm">
+                <h2 className="text-base font-black text-slate-900">Route Not Found</h2>
+                <p className="text-xs text-slate-500">
+                  The workspace page <span className="font-mono font-bold text-slate-800">{pathname}</span> does not exist.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('dashboard')}
+                  className="px-4 py-2 bg-teal-600 text-white text-xs font-bold rounded-xl cursor-pointer"
+                >
+                  Return to Dashboard
+                </button>
+              </div>
+            ) : activeTab === 'dashboard' ? (
               <div className="space-y-6">
                 {/* Welcome Card (Shown only on Dashboard Overview) */}
                 <div className="card-premium interactive-box-hover bg-white rounded-3xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6 border border-slate-200">

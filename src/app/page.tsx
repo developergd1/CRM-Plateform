@@ -28,17 +28,21 @@ export default function HomePage() {
     if (!loading && user) {
       if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_HR') {
         router.replace('/growthIndia');
+      } else if (user.role === 'CLIENT') {
+        router.replace('/client');
+      } else if (user.role === 'EMPLOYEE') {
+        router.replace('/employee');
       }
     }
   }, [user, loading, router]);
 
-  if (!loading && user && (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_HR')) {
+  if (!loading && user) {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center space-y-4">
         <GrowthIndiaLogo size="lg" />
         <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-700 border-t-growth-teal" />
         <p className="text-xs text-slate-400 font-medium">
-          Redirecting to Admin Governance Console...
+          Redirecting to your authorized workspace...
         </p>
       </div>
     );

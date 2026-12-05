@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { isAdminOrHR, isManagerOrAbove } from '@/lib/rbac';
 import { exportRecordsToExcel } from '@/lib/excel-export';
+import { useUrlQuerySync } from '@/hooks/useUrlQueryState';
 
 export interface LeaveViewProps {
   initialClientId?: string;
@@ -43,12 +44,31 @@ export const LeaveView: React.FC<LeaveViewProps> = ({
   const isEmployee = user?.role === 'EMPLOYEE';
   const canReview = isAdmin || isClient || isManagerOrAbove(user?.role);
 
+  const { getParam, setParams } = useUrlQuerySync();
   const [requests, setRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'>('ALL');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilterState] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'>(() => {
+    const s = getParam('status', 'ALL').toUpperCase();
+    return ['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(s) ? (s as any) : 'ALL';
+  });
+  const [searchTerm, setSearchTermState] = useState(() => getParam('search', ''));
   const [selectedClientId, setSelectedClientId] = useState<string>(initialClientId || 'ALL');
+
+  const setStatusFilter = (val: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED') => {
+    setStatusFilterState(val);
+    setParams({ status: val });
+  };
+  const setSearchTerm = (val: string) => {
+    setSearchTermState(val);
+    setParams({ search: val });
+  };
+
+  useEffect(() => {
+    if (initialClientId) {
+      setSelectedClientId(initialClientId);
+    }
+  }, [initialClientId]);
   const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState<string>('ALL');
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 

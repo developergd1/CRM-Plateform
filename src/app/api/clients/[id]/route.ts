@@ -325,9 +325,25 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         ...(updatedTags !== undefined ? { tags: updatedTags } : {}),
       },
       include: {
-        user: true,
+        user: {
+          select: { id: true, email: true, isActive: true, isSuspended: true },
+        },
       },
     });
+
+    if (status !== undefined && existing.userId) {
+      const nextStatus = status.trim().toUpperCase();
+      const shouldSuspend = nextStatus === 'INACTIVE' || nextStatus === 'BLOCKED';
+      await prisma.user.update({
+        where: { id: existing.userId },
+        data: {
+          isSuspended: shouldSuspend,
+          isActive: !shouldSuspend,
+        },
+      }).catch(() => {});
+      const { invalidateSessionUserCache } = await import('@/lib/auth');
+      invalidateSessionUserCache();
+    }
 
     // Inactive status synchronization: If client is deactivated, disable portal user login
     if (status !== undefined && existing.userId) {

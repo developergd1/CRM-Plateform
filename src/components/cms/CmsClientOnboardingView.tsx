@@ -45,6 +45,7 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // One-time credential modal state
   const [createdCredentials, setCreatedCredentials] = useState<{
@@ -80,11 +81,29 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    const errors: Record<string, string> = {};
 
-    if (!formData.companyName.trim() || !formData.contactPerson.trim() || !formData.mobile.trim()) {
-      setErrorMsg('Company Name, Contact Person Name, and Mobile Number are required.');
+    if (!formData.companyName.trim()) errors.companyName = 'Company Name is required.';
+    if (!formData.contactPerson.trim()) errors.contactPerson = 'Contact Person Name is required.';
+    const cleanDigits = formData.mobile.replace(/\D/g, '');
+    if (cleanDigits.length < 10) errors.mobile = 'Enter a valid 10-digit mobile number.';
+    if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      errors.email = 'Enter a valid email address.';
+    }
+    const cleanGst = formData.gst.trim().toUpperCase();
+    if (cleanGst && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(cleanGst)) {
+      errors.gst = 'Invalid 15-character GSTIN format.';
+    }
+    if (formData.customPassword.trim() && formData.customPassword.trim().length < 6) {
+      errors.customPassword = 'Password must be at least 6 characters.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setErrorMsg('Please fix the highlighted fields before submitting.');
       return;
     }
+    setFieldErrors({});
 
     const finalIndustry = formData.industry === 'Other'
       ? (customIndustry.trim() || 'Other')
@@ -145,104 +164,133 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
   };
 
   return (
-    <div className="w-full max-w-[1400px] mx-auto space-y-6">
+    <div className="w-full space-y-5 pb-8">
       {/* Header */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-        <div>
-          <h1 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-[#0D9488]" />
-            <span>Client Onboarding Wizard</span>
+      <div className="bg-white px-6 py-4 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#0D9488]/10 text-[#0D9488] flex items-center justify-center">
+            <Building2 className="w-5 h-5" />
+          </div>
+          <h1 className="text-lg md:text-xl font-black text-slate-900 tracking-tight">
+            Client Onboarding Wizard
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Directly register an enterprise organization, generate sequential Client ID, assign modules, and provision account credentials.
-          </p>
         </div>
 
         <button
           type="button"
           onClick={onCancel}
-          className="text-xs font-bold text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
+          className="text-sm font-bold text-slate-700 hover:text-slate-900 px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
         >
           Cancel
         </button>
       </div>
 
       {errorMsg && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-medium flex items-center gap-2">
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700 font-semibold flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* Main Form */}
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} noValidate autoComplete="off" className="space-y-5">
         {/* Section 1: Organization Details */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="border-b border-slate-100 pb-3">
-            <h2 className="text-xs font-black uppercase tracking-wider text-slate-900">
-              1. Organization & Legal Entity Details
+            <h2 className="text-base font-black uppercase tracking-wider text-slate-900">
+              1. Organization &amp; Legal Entity Details
             </h2>
-            <p className="text-[11px] text-slate-500">Official business information for the corporate client record.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Company Name <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
-                required
-                placeholder="e.g. Apex Global Technologies Pvt Ltd"
+                placeholder=""
                 value={formData.companyName}
-                onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
+                onChange={(e) => {
+                  setFormData({ ...formData, companyName: e.target.value });
+                  if (fieldErrors.companyName) setFieldErrors({ ...fieldErrors, companyName: '' });
+                }}
+                className={`w-full bg-white border rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all ${
+                  fieldErrors.companyName
+                    ? 'border-rose-500 ring-2 ring-rose-500/20'
+                    : 'border-slate-300 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]'
+                }`}
               />
+              {fieldErrors.companyName && <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.companyName}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Contact Person Name <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
-                required
-                placeholder="e.g. Vikramaditya Rathore"
+                placeholder=""
                 value={formData.contactPerson}
-                onChange={(e) => setFormData({ ...formData, contactPerson: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
+                onChange={(e) => {
+                  setFormData({ ...formData, contactPerson: e.target.value });
+                  if (fieldErrors.contactPerson) setFieldErrors({ ...fieldErrors, contactPerson: '' });
+                }}
+                className={`w-full bg-white border rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all ${
+                  fieldErrors.contactPerson
+                    ? 'border-rose-500 ring-2 ring-rose-500/20'
+                    : 'border-slate-300 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]'
+                }`}
               />
+              {fieldErrors.contactPerson && <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.contactPerson}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Mobile Number <span className="text-rose-500">*</span>
               </label>
               <input
                 type="tel"
-                required
-                placeholder="e.g. 9876543210"
+                placeholder=""
                 value={formData.mobile}
-                onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all font-mono"
+                onChange={(e) => {
+                  setFormData({ ...formData, mobile: e.target.value });
+                  if (fieldErrors.mobile) setFieldErrors({ ...fieldErrors, mobile: '' });
+                }}
+                className={`w-full bg-white border rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all font-mono ${
+                  fieldErrors.mobile
+                    ? 'border-rose-500 ring-2 ring-rose-500/20'
+                    : 'border-slate-300 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]'
+                }`}
               />
+              {fieldErrors.mobile && <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.mobile}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Official Email (Portal Login)
               </label>
               <input
                 type="email"
-                placeholder="e.g. admin@apextech.com (optional, auto-generated if blank)"
+                name="client-official-email"
+                autoComplete="off"
+                placeholder=""
                 value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
+                onChange={(e) => {
+                  setFormData({ ...formData, email: e.target.value });
+                  if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: '' });
+                }}
+                className={`w-full bg-white border rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all ${
+                  fieldErrors.email
+                    ? 'border-rose-500 ring-2 ring-rose-500/20'
+                    : 'border-slate-300 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]'
+                }`}
               />
+              {fieldErrors.email && <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.email}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Industry Sector
               </label>
               <select
@@ -253,7 +301,7 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
                     setCustomIndustry('');
                   }
                 }}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
               >
                 <option value="IT & Software Services">IT & Software Services</option>
                 <option value="Manufacturing & Industrial">Manufacturing & Industrial</option>
@@ -273,7 +321,7 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
                   <input
                     type="text"
                     required
-                    placeholder="e.g. EdTech, Agriculture, Automobile..."
+                    placeholder=""
                     value={customIndustry}
                     onChange={(e) => setCustomIndustry(e.target.value)}
                     className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all font-medium"
@@ -283,7 +331,7 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Company Entity Type
               </label>
               <select
@@ -294,7 +342,7 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
                     setCustomCompanyType('');
                   }
                 }}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
               >
                 <option value="Private Limited">Private Limited (Pvt Ltd)</option>
                 <option value="Public Limited">Public Limited</option>
@@ -312,7 +360,7 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Section 8 Company, Trust, Society, Joint Venture..."
+                    placeholder=""
                     value={customCompanyType}
                     onChange={(e) => setCustomCompanyType(e.target.value)}
                     className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all font-medium"
@@ -322,26 +370,34 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 GST Number (Optional)
               </label>
               <input
                 type="text"
-                placeholder="e.g. 07AAAAA0000A1Z5"
+                placeholder=""
                 value={formData.gst}
-                onChange={(e) => setFormData({ ...formData, gst: e.target.value.toUpperCase() })}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all font-mono uppercase"
+                onChange={(e) => {
+                  setFormData({ ...formData, gst: e.target.value.toUpperCase() });
+                  if (fieldErrors.gst) setFieldErrors({ ...fieldErrors, gst: '' });
+                }}
+                className={`w-full bg-white border rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all font-mono uppercase ${
+                  fieldErrors.gst
+                    ? 'border-rose-500 ring-2 ring-rose-500/20'
+                    : 'border-slate-300 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]'
+                }`}
               />
+              {fieldErrors.gst && <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.gst}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Account Status
               </label>
               <select
                 value={formData.status}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all font-bold"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all font-bold"
               >
                 <option value="ACTIVE">ACTIVE (Authorized to login)</option>
                 <option value="INACTIVE">INACTIVE (Account locked)</option>
@@ -349,28 +405,28 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Corporate Address
               </label>
               <textarea
                 rows={2}
-                placeholder="Registered office address, city, state, postal code"
+                placeholder=""
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-sm font-bold text-slate-800 mb-1.5">
                 Onboarding Remarks / Scope
               </label>
               <input
                 type="text"
-                placeholder="Internal onboarding notes, project reference, or contract number"
+                placeholder=""
                 value={formData.remarks}
                 onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
+                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all"
               />
             </div>
           </div>
@@ -379,15 +435,10 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
         {/* Section 2: Assigned Modules */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                2. Module Subscriptions & Entitlements
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Select which software engines this client is authorized to access. Any combination is valid.
-              </p>
-            </div>
-            <span className="text-[11px] font-bold text-[#0D9488] bg-[#0D9488]/10 px-2 py-0.5 rounded-md">
+            <h2 className="text-base font-black uppercase tracking-wider text-slate-900">
+              2. Module Subscriptions &amp; Entitlements
+            </h2>
+            <span className="text-xs font-bold text-[#0D9488] bg-[#0D9488]/10 px-2.5 py-1 rounded-lg">
               {formData.assignedModules.length} selected
             </span>
           </div>
@@ -396,14 +447,14 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
             {/* CMS Card */}
             <div
               onClick={() => toggleModule('CMS')}
-              className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+              className={`p-5 rounded-xl border-2 cursor-pointer transition-all ${
                 formData.assignedModules.includes('CMS')
                   ? 'border-[#0D9488] bg-[#0D9488]/5 shadow-xs'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-black text-slate-900 uppercase tracking-wider">CMS</span>
+                <span className="text-sm font-black text-slate-900 uppercase tracking-wider">CMS</span>
                 <div
                   className={`w-5 h-5 rounded-md flex items-center justify-center ${
                     formData.assignedModules.includes('CMS')
@@ -414,8 +465,8 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
                   {formData.assignedModules.includes('CMS') && <Check className="w-3.5 h-3.5" />}
                 </div>
               </div>
-              <p className="text-[11px] font-bold text-slate-700">Client Management System</p>
-              <p className="text-[10px] text-slate-500 mt-1 leading-normal">
+              <p className="text-sm font-bold text-slate-800">Client Management System</p>
+              <p className="text-xs text-slate-600 mt-1 leading-normal">
                 Client-specific workforce directory, clock-in tracking, leaves, tasks, and document vault.
               </p>
             </div>
@@ -423,14 +474,14 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
             {/* HRM Card */}
             <div
               onClick={() => toggleModule('HRM')}
-              className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+              className={`p-5 rounded-xl border-2 cursor-pointer transition-all ${
                 formData.assignedModules.includes('HRM')
                   ? 'border-[#0D9488] bg-[#0D9488]/5 shadow-xs'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-black text-slate-900 uppercase tracking-wider">HRM</span>
+                <span className="text-sm font-black text-slate-900 uppercase tracking-wider">HRM</span>
                 <div
                   className={`w-5 h-5 rounded-md flex items-center justify-center ${
                     formData.assignedModules.includes('HRM')
@@ -441,8 +492,8 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
                   {formData.assignedModules.includes('HRM') && <Check className="w-3.5 h-3.5" />}
                 </div>
               </div>
-              <p className="text-[11px] font-bold text-slate-700">Enterprise Human Resources</p>
-              <p className="text-[10px] text-slate-500 mt-1 leading-normal">
+              <p className="text-sm font-bold text-slate-800">Enterprise Human Resources</p>
+              <p className="text-xs text-slate-600 mt-1 leading-normal">
                 Recruitment ATS, automated payroll, salary slips, performance reviews, and OKRs.
               </p>
             </div>
@@ -452,38 +503,62 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
         {/* Section 3: Client Account & Credentials */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="border-b border-slate-100 pb-3">
-            <h2 className="text-xs font-black uppercase tracking-wider text-slate-900">
-              3. Client Portal Account & Security Credentials
+            <h2 className="text-base font-black uppercase tracking-wider text-slate-900">
+              3. Client Portal Account &amp; Security Credentials
             </h2>
-            <p className="text-[11px] text-slate-500">
-              Client can sign in directly to the Client Portal using their email and this password.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Custom Initial Password (Optional)
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-sm font-bold text-slate-800">
+                  Initial Password (Optional)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+                    let rand = '';
+                    for (let i = 0; i < 6; i++) rand += chars[Math.floor(Math.random() * chars.length)];
+                    const generated = `GI#${rand}`;
+                    setFormData({ ...formData, customPassword: generated });
+                    setShowPassword(true);
+                    if (fieldErrors.customPassword) setFieldErrors({ ...fieldErrors, customPassword: '' });
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0D9488]/10 hover:bg-[#0D9488]/20 text-[#0D9488] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Auto Generate</span>
+                </button>
+              </div>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Leave blank to auto-generate secure password"
+                  name="client-initial-password"
+                  autoComplete="new-password"
+                  placeholder=""
                   value={formData.customPassword}
-                  onChange={(e) => setFormData({ ...formData, customPassword: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] transition-all font-mono"
+                  onChange={(e) => {
+                    setFormData({ ...formData, customPassword: e.target.value });
+                    if (fieldErrors.customPassword) setFieldErrors({ ...fieldErrors, customPassword: '' });
+                  }}
+                  className={`w-full bg-white border rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition-all font-mono ${
+                    fieldErrors.customPassword
+                      ? 'border-rose-500 ring-2 ring-rose-500/20'
+                      : 'border-slate-300 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]'
+                  }`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                If omitted, a secure password such as <span className="font-mono text-slate-600">Client#8392</span> will be created.
-              </p>
+              {fieldErrors.customPassword && (
+                <p className="text-xs font-semibold text-rose-600 mt-1">{fieldErrors.customPassword}</p>
+              )}
             </div>
 
             <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/50 flex items-start gap-2.5">
@@ -500,14 +575,14 @@ export const CmsClientOnboardingView: React.FC<CmsClientOnboardingViewProps> = (
           <button
             type="button"
             onClick={onCancel}
-            className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+            className="px-5 py-2.5 text-sm font-bold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
           >
             {submitting ? (
               <>

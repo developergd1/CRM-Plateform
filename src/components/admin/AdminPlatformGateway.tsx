@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { GrowthIndiaLogo } from '@/components/brand/GrowthIndiaLogo';
 import {
@@ -19,11 +21,19 @@ export type PlatformProfile = 'GATEWAY' | 'CMS' | 'HRM' | 'EMS';
 
 interface AdminPlatformGatewayProps {
   onSelectPlatform: (platform: PlatformProfile) => void;
+  initialAdminTeamOpen?: boolean;
 }
 
-export const AdminPlatformGateway: React.FC<AdminPlatformGatewayProps> = ({ onSelectPlatform }) => {
+export const AdminPlatformGateway: React.FC<AdminPlatformGatewayProps> = ({
+  onSelectPlatform,
+  initialAdminTeamOpen = false,
+}) => {
   const { user, logout } = useAuth();
-  const [showAdminTeamModal, setShowAdminTeamModal] = React.useState(false);
+  const router = useRouter();
+  const showAdminTeamModal = initialAdminTeamOpen;
+  const setShowAdminTeamModal = (open: boolean) => {
+    router.push(open ? '/growthIndia?modal=admin-team' : '/growthIndia');
+  };
 
   const hasCmsAccess = canAdminAccessPlatform(user, 'CMS');
   const hasHrmAccess = canAdminAccessPlatform(user, 'HRM');

@@ -10,7 +10,7 @@ export default function HrmDirectRedirect() {
     try {
       localStorage.setItem('gi_admin_selected_platform', 'HRM');
     } catch {}
-    router.replace('/growthIndia');
+    router.replace('/growthIndia/hrm/analytics');
   }, [router]);
 
   return (

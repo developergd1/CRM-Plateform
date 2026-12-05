@@ -33,16 +33,15 @@ import { ResetPasswordModal } from './ResetPasswordModal';
 import { isAdminOrHR } from '@/lib/rbac';
 import { EmployeeItem, ClientItem } from '@/types';
 import { clientCache } from '@/lib/client-cache';
+import { useUrlQuerySync } from '@/hooks/useUrlQueryState';
 
 interface EmployeesViewProps {
-  onNavigateTo360?: (empId: string) => void;
   onNavigateToOnboarding?: () => void;
   initialClientId?: string;
   hideClientFilter?: boolean;
 }
 
 export const EmployeesView: React.FC<EmployeesViewProps> = ({
-  onNavigateTo360,
   onNavigateToOnboarding,
   initialClientId,
   hideClientFilter = false,
@@ -76,10 +75,24 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
   const [actionLoading, setActionLoading] = useState(false);
   const [alertMsg, setAlertMsg] = useState<string | null>(null);
 
+  const { getParam, setParams } = useUrlQuerySync();
   // Filters
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [clientFilter, setClientFilter] = useState(initialClientId || '');
+  const [search, setSearchState] = useState(() => getParam('search', ''));
+  const [statusFilter, setStatusFilterState] = useState(() => getParam('status', ''));
+  const [clientFilter, setClientFilterState] = useState(initialClientId || getParam('client', ''));
+
+  const setSearch = (val: string) => {
+    setSearchState(val);
+    setParams({ search: val });
+  };
+  const setStatusFilter = (val: string) => {
+    setStatusFilterState(val);
+    setParams({ status: val });
+  };
+  const setClientFilter = (val: string) => {
+    setClientFilterState(val);
+    if (!initialClientId) setParams({ client: val });
+  };
 
   const effectiveClientFilter = initialClientId || clientFilter;
 
@@ -330,20 +343,15 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
       )}
 
       {/* Header Bar */}
-      <div className="panel-premium bg-white p-6 rounded-3xl border border-slate-200 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="title-interactive-hover text-xl font-extrabold text-slate-900 tracking-tight cursor-pointer">
-            Employee Master Registry
-          </h1>
-          <p className="subtitle-interactive-hover text-xs text-slate-500 mt-0.5">
-            Sequential employee numbering, credentials, and lifecycle governance
-          </p>
-        </div>
+      <div className="panel-premium bg-white px-6 py-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <h1 className="text-xl font-black text-slate-900 tracking-tight">
+          Employee Master Registry
+        </h1>
 
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => fetchEmployees(true)}
-            className="interactive-btn-hover px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-all shadow-sm cursor-pointer"
+            className="interactive-btn-hover px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-sm rounded-xl border border-slate-200 transition-all shadow-2xs cursor-pointer"
             title="Refresh Employees List"
           >
             Refresh
@@ -351,7 +359,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
 
           <button
             onClick={() => exportEmployeesCSV()}
-            className="interactive-btn-hover px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-all cursor-pointer"
+            className="interactive-btn-hover px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-sm rounded-xl border border-slate-200 transition-all cursor-pointer"
             title="Export CSV"
           >
             Export CSV
@@ -360,15 +368,15 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
           {onNavigateToOnboarding ? (
             <button
               onClick={onNavigateToOnboarding}
-              className="interactive-btn-hover px-4 py-2.5 bg-growth-teal hover:bg-growth-tealDark text-white font-bold text-xs rounded-xl shadow-tealGlow transition-all cursor-pointer flex items-center gap-1.5"
+              className="interactive-btn-hover px-5 py-2.5 bg-growth-teal hover:bg-growth-tealDark text-white font-bold text-sm rounded-xl shadow-tealGlow transition-all cursor-pointer flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Enterprise Onboarding</span>
+              <span>Enterprise Onboarding</span>
             </button>
           ) : (
             <button
               onClick={() => setShowOnboardingWizard(true)}
-              className="interactive-btn-hover px-4 py-2.5 bg-growth-teal hover:bg-growth-tealDark text-white font-bold text-xs rounded-xl shadow-tealGlow transition-all cursor-pointer flex items-center gap-1.5"
+              className="interactive-btn-hover px-5 py-2.5 bg-growth-teal hover:bg-growth-tealDark text-white font-bold text-sm rounded-xl shadow-tealGlow transition-all cursor-pointer flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
               <span>Onboard Employee</span>
@@ -378,25 +386,25 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="panel-premium bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
-        <div className="relative w-full md:w-96">
+      <div className="panel-premium bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
             placeholder="Search by ID, Name, Client, Mobile, Designation..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-growth-teal"
+            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]"
           />
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto">
+        <div className="flex items-center gap-3 shrink-0">
           {/* Client Filter */}
           {!hideClientFilter && (
             <select
               value={clientFilter}
               onChange={(e) => setClientFilter(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none"
+              className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#0D9488]"
             >
               <option value="">All Clients</option>
               {clients.map((c) => (
@@ -411,7 +419,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none"
+            className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:border-[#0D9488]"
           >
             <option value="">All Statuses</option>
             <option value="ACTIVE">ACTIVE</option>
@@ -468,12 +476,13 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                   return (
                     <tr
                       key={emp.id}
-                      className={`interactive-row-hover hover:bg-teal-50/20 transition-colors ${
+                      onClick={() => setSelectedEmpId(emp.employeeId)}
+                      className={`interactive-row-hover hover:bg-teal-50/30 transition-colors cursor-pointer ${
                         isEmpBlocked ? 'bg-rose-50/20' : ''
                       }`}
                     >
                       {/* Employee ID */}
-                      <td className="py-3.5 px-4 font-mono font-black text-growth-teal tracking-tight whitespace-nowrap">
+                      <td className="py-4 px-4 font-mono text-sm font-black text-growth-teal tracking-tight whitespace-nowrap">
                         <button
                           onClick={() => setSelectedEmpId(emp.employeeId)}
                           className="hover:underline flex items-center gap-1 text-growth-teal cursor-pointer"
@@ -483,14 +492,14 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                       </td>
 
                       {/* Employee Name */}
-                      <td className="py-3.5 px-4 font-bold text-slate-900">
+                      <td className="py-4 px-4 font-bold text-slate-900">
                         <button
                           onClick={() => setSelectedEmpId(emp.employeeId)}
                           className="title-interactive-hover hover:text-growth-teal text-left cursor-pointer"
                         >
-                          <div>{emp.fullName}</div>
+                          <div className="text-sm">{emp.fullName}</div>
                           {emp.gender && (
-                            <span className="subtitle-interactive-hover text-[10px] text-slate-400 font-normal">
+                            <span className="subtitle-interactive-hover text-xs text-slate-500 font-normal">
                               {emp.gender} • {emp.employmentType}
                             </span>
                           )}
@@ -498,30 +507,30 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                       </td>
 
                       {/* Client / Company */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <td className="py-4 px-4">
+                        <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+                          <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
                           <span>{emp.client?.companyName || 'Growth India Internal'}</span>
                         </div>
                         {emp.client?.clientId && (
-                          <span className="font-mono text-[10px] text-slate-400">
+                          <span className="font-mono text-xs text-slate-500">
                             {emp.client.clientId}
                           </span>
                         )}
                       </td>
 
                       {/* Mobile */}
-                      <td className="py-3.5 px-4 text-slate-700 font-mono">
+                      <td className="py-4 px-4 text-sm text-slate-700 font-mono">
                         {emp.phone}
                       </td>
 
                       {/* Department & Designation */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-800">{emp.designation}</div>
-                        <div className="text-[10px] text-slate-400">
+                      <td className="py-4 px-4">
+                        <div className="text-sm font-bold text-slate-800">{emp.designation}</div>
+                        <div className="text-xs text-slate-500">
                           {emp.departmentName || emp.department?.name || 'General'}
                         </div>
-                        <div className="mt-1 inline-flex items-center gap-1 font-mono text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                        <div className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
                           <Clock className="w-3 h-3 text-teal-600 shrink-0" />
                           <span>
                             {emp.shiftStartTime === 'FLEXIBLE'
@@ -557,7 +566,10 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <td
+                        className="py-3.5 px-4 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="inline-flex items-center gap-1.5">
                           {/* View & Manage Credentials */}
                           <button
@@ -577,21 +589,6 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                             <KeyRound className="w-4 h-4" />
                           </button>
 
-                          {/* View Profile */}
-                          <button
-                            onClick={() => {
-                              if (onNavigateTo360) {
-                                onNavigateTo360(emp.employeeId);
-                              } else {
-                                setSelectedEmpId(emp.employeeId);
-                              }
-                            }}
-                            className="interactive-btn-hover p-1.5 hover:bg-slate-100 text-slate-600 hover:text-growth-teal rounded-lg transition-colors cursor-pointer"
-                            title="View 360 Employee Profile"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-
                           {/* Edit */}
                           {isAdminOrHR(user?.role) && (
                             <button
@@ -600,17 +597,6 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                               title="Edit Employee"
                             >
                               <Edit className="w-4 h-4" />
-                            </button>
-                          )}
-
-                          {/* Reset Password */}
-                          {isAdminOrHR(user?.role) && (
-                            <button
-                              onClick={() => setResetPasswordTarget(emp)}
-                              className="interactive-btn-hover p-1.5 hover:bg-orange-50 text-slate-400 hover:text-orange-600 rounded-lg transition-colors cursor-pointer"
-                              title="Assign / Reset Password"
-                            >
-                              <KeyRound className="w-4 h-4" />
                             </button>
                           )}
 

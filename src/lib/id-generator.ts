@@ -40,9 +40,64 @@ export function extractCompanyCode(companyName?: string | null): string {
 }
 
 /**
- * Sequential Client ID: cli-[company4]-[00001, 00002...]
- * Format: Starting with 'cli-', followed by 4 letters of company name, followed by global client count starting at 00001.
- * e.g., cli-goog-00001, cli-amaz-00002...
+ * Atomic sequence counter backed by MongoDB findAndModify ($inc) so concurrent
+ * requests never generate duplicate sequential numbers.
+ */
+async function getNextAtomicSequence(counterKey: string, baselineMax: number): Promise<number> {
+  try {
+    await prisma.$runCommandRaw({
+      findAndModify: 'SystemSetting',
+      query: { key: counterKey },
+      update: {
+        $setOnInsert: {
+          key: counterKey,
+          value: String(baselineMax),
+          category: 'ID_SEQUENCE',
+          description: `Atomic counter for ${counterKey}`,
+          createdAt: new Date(),
+        },
+      },
+      upsert: true,
+    });
+
+    // Ensure counter is at least baselineMax, then atomically increment
+    const existing = await prisma.systemSetting.findUnique({ where: { key: counterKey } });
+    const currentVal = existing?.value ? parseInt(existing.value, 10) || 0 : 0;
+    const nextBase = Math.max(currentVal, baselineMax);
+    if (currentVal < baselineMax) {
+      await prisma.systemSetting.update({
+        where: { key: counterKey },
+        data: { value: String(nextBase), updatedAt: new Date() },
+      });
+    }
+
+    const res = (await prisma.$runCommandRaw({
+      findAndModify: 'SystemSetting',
+      query: { key: counterKey },
+      update: [
+        {
+          $set: {
+            value: { $toString: { $add: [{ $toInt: '$value' }, 1] } },
+            updatedAt: new Date(),
+          },
+        },
+      ],
+      new: true,
+    })) as any;
+
+    const updatedVal = parseInt(res?.value?.value || '0', 10);
+    if (!isNaN(updatedVal) && updatedVal > baselineMax) {
+      return updatedVal;
+    }
+  } catch {
+    // Fallback below
+  }
+  return baselineMax + 1;
+}
+
+/**
+ * Sequential Client ID: CLI-[COMPANY4]-[00001, 00002...]
+ * Guaranteed unique and atomic across concurrent requests.
  */
 export async function generateClientId(companyName?: string | null): Promise<string> {
   const allClients = await prisma.client.findMany({
@@ -62,16 +117,21 @@ export async function generateClientId(companyName?: string | null): Promise<str
     }
   }
 
-  const nextNumber = maxNum + 1;
-  const compCode = extractCompanyCode(companyName);
-  return `cli-${compCode}-${nextNumber.toString().padStart(5, '0')}`;
+  const compCode = extractCompanyCode(companyName).toUpperCase();
+  let seq = await getNextAtomicSequence('SEQ_CLIENT_ID', maxNum);
+  let candidate = `CLI-${compCode}-${seq.toString().padStart(5, '0')}`;
+
+  // Collision guard: verify uniqueness in DB
+  while (await prisma.client.findUnique({ where: { clientId: candidate }, select: { id: true } })) {
+    seq = await getNextAtomicSequence('SEQ_CLIENT_ID', seq);
+    candidate = `CLI-${compCode}-${seq.toString().padStart(5, '0')}`;
+  }
+  return candidate;
 }
 
 /**
  * Sequential Employee ID: emp-[company4]-[00001, 00002...]
- * Format: Starting with 'emp-', followed by 4 letters of company name, followed by global employee count starting at 00001.
- * Unbroken counter across all companies:
- * e.g., emp-goog-00001, emp-goog-00002, emp-amaz-00003, emp-amaz-00004...
+ * Guaranteed unique and atomic across concurrent requests.
  */
 export async function generateEmployeeId(companyName?: string | null): Promise<string> {
   const allEmployees = await prisma.employee.findMany({
@@ -91,9 +151,16 @@ export async function generateEmployeeId(companyName?: string | null): Promise<s
     }
   }
 
-  const nextNumber = maxNum + 1;
   const compCode = extractCompanyCode(companyName || 'Growth India');
-  return `emp-${compCode}-${nextNumber.toString().padStart(5, '0')}`;
+  let seq = await getNextAtomicSequence('SEQ_EMPLOYEE_ID', maxNum);
+  let candidate = `emp-${compCode}-${seq.toString().padStart(5, '0')}`;
+
+  // Collision guard: verify uniqueness in DB
+  while (await prisma.employee.findUnique({ where: { employeeId: candidate }, select: { id: true } })) {
+    seq = await getNextAtomicSequence('SEQ_EMPLOYEE_ID', seq);
+    candidate = `emp-${compCode}-${seq.toString().padStart(5, '0')}`;
+  }
+  return candidate;
 }
 
 

@@ -13,6 +13,7 @@ import { TaskCreateModal } from './TaskCreateModal';
 import { TaskDetailModal } from './TaskDetailModal';
 import { clientCache } from '@/lib/client-cache';
 import { exportRecordsToExcel } from '@/lib/excel-export';
+import { useUrlQuerySync } from '@/hooks/useUrlQueryState';
 
 export interface TaskManagerProps {
   initialClientId?: string;
@@ -27,10 +28,34 @@ export const TaskManager: React.FC<TaskManagerProps> = ({
   const isAdminUser = user?.role === 'ADMIN' || (user as any)?.role?.name === 'ADMIN' || (user as any)?.role?.name === 'SUPER_ADMIN';
   const isClientUser = user?.role === 'CLIENT';
 
-  const [viewTab, setViewTab] = useState('all'); // all, client-tasks, admin-tasks, my-tasks, assigned-by-me
-  const [search, setSearch] = useState('');
-  const [selectedClientId, setSelectedClientId] = useState<string>(initialClientId || 'ALL');
-  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const { getParam, setParams } = useUrlQuerySync();
+  const [viewTab, setViewTabState] = useState(() => getParam('view', 'all') || 'all'); // all, client-tasks, admin-tasks, my-tasks, assigned-by-me
+  const [search, setSearchState] = useState(() => getParam('search', ''));
+  const [selectedClientId, setSelectedClientIdState] = useState<string>(initialClientId || getParam('client', 'ALL') || 'ALL');
+  const [selectedStatus, setSelectedStatusState] = useState<string>(() => getParam('status', 'ALL') || 'ALL');
+
+  const setViewTab = (val: string) => {
+    setViewTabState(val);
+    setParams({ view: val === 'all' ? null : val }, 'push');
+  };
+  const setSearch = (val: string) => {
+    setSearchState(val);
+    setParams({ search: val });
+  };
+  const setSelectedClientId = (val: string) => {
+    setSelectedClientIdState(val);
+    if (!initialClientId) setParams({ client: val });
+  };
+  const setSelectedStatus = (val: string) => {
+    setSelectedStatusState(val);
+    setParams({ status: val });
+  };
+
+  useEffect(() => {
+    if (initialClientId) {
+      setSelectedClientIdState(initialClientId);
+    }
+  }, [initialClientId]);
   const [clients, setClients] = useState<any[]>([]);
 
   const cacheKey = `tasks_list_${user?.id || 'admin'}_${viewTab}_${search}_${selectedClientId}_${selectedStatus}`;

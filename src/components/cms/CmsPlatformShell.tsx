@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { buildAdminClientUrl } from '@/lib/routes';
 import { GrowthIndiaLogo } from '@/components/brand/GrowthIndiaLogo';
 import { PlatformSwitcherDropdown } from '../admin/PlatformSwitcherDropdown';
 import { PlatformProfile } from '../admin/AdminPlatformGateway';
@@ -26,13 +28,54 @@ import { CmsSelectedClientShell } from './CmsSelectedClientShell';
 
 interface CmsPlatformShellProps {
   onSelectPlatform: (platform: PlatformProfile) => void;
+  urlTab?: CmsTab;
+  urlClientId?: string | null;
+  urlClientTab?: string;
+  urlEmsTab?: string;
 }
 
-export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({ onSelectPlatform }) => {
+type CmsTab = 'cms-hub' | 'cms-dashboard' | 'cms-onboarding' | 'cms-clients' | 'cms-selected-client';
+
+export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({
+  onSelectPlatform,
+  urlTab = 'cms-hub',
+  urlClientId = null,
+  urlClientTab = 'profile',
+  urlEmsTab = 'employees',
+}) => {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<'cms-hub' | 'cms-dashboard' | 'cms-onboarding' | 'cms-clients' | 'cms-selected-client'>('cms-hub');
-  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
-  const [clientSubTab, setClientSubTab] = useState<string>('profile');
+  const router = useRouter();
+  const activeTab: CmsTab = urlTab;
+  const selectedClientId = urlClientId;
+  const clientSubTab = urlClientTab === 'workforce' ? 'ems' : urlClientTab;
+  const emsSubTab = urlEmsTab || 'employees';
+
+  const cmsTabToUrl = (tab: CmsTab, cId?: string | null, cTab?: string, eTab?: string): string => {
+    if (tab === 'cms-dashboard') return '/growthIndia/cms/dashboard';
+    if (tab === 'cms-onboarding') return '/growthIndia/cms/onboarding';
+    if (tab === 'cms-clients') return '/growthIndia/cms/clients';
+    if (tab === 'cms-selected-client' && cId) return buildAdminClientUrl(cId, cTab || 'profile', eTab);
+    return '/growthIndia/cms';
+  };
+
+  const navigateTo = (nextTab: CmsTab, cId?: string | null, cTab?: string, eTab?: string) => {
+    router.push(cmsTabToUrl(nextTab, cId, cTab, eTab));
+  };
+
+  const handleStepBack = () => {
+    if (activeTab === 'cms-selected-client') {
+      router.push('/growthIndia/cms/clients');
+    } else if (activeTab !== 'cms-hub') {
+      router.push('/growthIndia/cms');
+    } else {
+      onSelectPlatform('GATEWAY');
+    }
+  };
+
+  const backLabel =
+    activeTab === 'cms-selected-client'
+      ? 'Back to Clients'
+      : 'Back to CMS Modules';
 
   // Password reset requests state
   const [showResetRequests, setShowResetRequests] = useState(false);
@@ -57,21 +100,6 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({ onSelectPlat
     if (canViewResetRequests) {
       fetchResetRequestsCount();
     }
-    try {
-      const savedTab = localStorage.getItem('gi_cms_active_tab') as any;
-      if (savedTab) {
-        setActiveTab(savedTab);
-      }
-      const storedClientId = localStorage.getItem('gi_cms_selected_client_id');
-      const storedSubTab = localStorage.getItem('gi_cms_client_subtab');
-      if (storedClientId) {
-        setSelectedClientId(storedClientId);
-        setClientSubTab(storedSubTab === 'workforce' ? 'ems' : (storedSubTab || 'profile'));
-        setActiveTab('cms-selected-client');
-        localStorage.removeItem('gi_cms_selected_client_id');
-        localStorage.removeItem('gi_cms_client_subtab');
-      }
-    } catch {}
   }, [canViewResetRequests]);
 
   const cmsBoxes = [
@@ -130,77 +158,75 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({ onSelectPlat
 
   return (
     <div className="h-screen max-h-screen overflow-hidden bg-slate-50 text-slate-900 flex flex-col font-sans select-none">
-      {/* Fixed Top Header Bar (Title bar badge removed for clean, minimal view) */}
-      <header className="h-16 shrink-0 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between sticky top-0 z-30 shadow-2xs">
-        {/* Left: Brand + Quick Back to Modules Button */}
-        <div className="flex items-center gap-3 md:gap-4">
+      {/* Fixed Top Header Bar */}
+      <header className="h-14 shrink-0 bg-white border-b border-slate-200 px-4 md:px-5 flex items-center justify-between sticky top-0 z-30 shadow-2xs">
+        {/* Left: Brand + Step-by-Step Back Button */}
+        <div className="flex items-center gap-2.5 md:gap-3">
           <GrowthIndiaLogo size="sm" />
           <span className="text-slate-300 hidden sm:inline">|</span>
 
           {activeTab !== 'cms-hub' ? (
             <button
               type="button"
-              onClick={() => {
-                setSelectedClientId(null);
-                setActiveTab('cms-hub');
-              }}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:text-[#0D9488] bg-slate-100 hover:bg-[#0D9488]/10 transition-all cursor-pointer border border-slate-200"
+              onClick={handleStepBack}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:text-[#0D9488] bg-slate-100 hover:bg-[#0D9488]/10 transition-all cursor-pointer border border-slate-200"
             >
-              <ArrowLeft className="w-4 h-4 text-[#0D9488]" />
-              <span>Back to CMS Modules</span>
+              <ArrowLeft className="w-3.5 h-3.5 text-[#0D9488]" />
+              <span>{backLabel}</span>
             </button>
           ) : (
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-              <span>Client Management Hub</span>
-            </div>
+            <button
+              type="button"
+              onClick={() => onSelectPlatform('GATEWAY')}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:text-[#0D9488] bg-slate-100 hover:bg-[#0D9488]/10 transition-all cursor-pointer border border-slate-200"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-[#0D9488]" />
+              <span>Back to Gateway</span>
+            </button>
           )}
         </div>
 
-        {/* Right: Reset Requests + Notification Bell + Top-Level Platform Switcher + User Profile */}
-        <div className="flex items-center gap-3">
-          {/* Password Reset Requests Button */}
+        {/* Right: Reset Requests + Notification Bell + Platform Switcher + User Profile */}
+        <div className="flex items-center gap-2">
           {canViewResetRequests && (
             <button
               type="button"
               onClick={() => setShowResetRequests(true)}
-              className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border shadow-xs transition-all bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200 cursor-pointer"
+              className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border shadow-2xs transition-all bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200 cursor-pointer"
               title="Password Reset Requests"
             >
               <KeyRound className="w-3.5 h-3.5 text-slate-600 shrink-0" />
               <span className="hidden sm:inline">Reset Requests</span>
               {pendingResetCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black animate-pulse shadow-xs">
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black leading-none">
                   {pendingResetCount}
                 </span>
               )}
             </button>
           )}
 
-          {/* Notification Bell */}
           <NotificationBell />
 
-          {/* Top-Right Platform Switcher Dropdown */}
           <PlatformSwitcherDropdown
             currentPlatform="CMS"
             onSelectPlatform={onSelectPlatform}
           />
 
-          {/* User Profile & Logout (Replaces sidebar bottom controls) */}
-          <div className="hidden md:flex items-center gap-2.5 pl-3 border-l border-slate-200">
-            <div className="w-8 h-8 rounded-lg bg-[#0D9488] text-white flex items-center justify-center font-bold text-xs shadow-xs">
+          <div className="hidden md:flex items-center gap-2 pl-2.5 border-l border-slate-200">
+            <div className="w-7 h-7 rounded-lg bg-[#0D9488] text-white flex items-center justify-center font-bold text-xs shadow-2xs">
               {user?.fullName?.charAt(0) || 'A'}
             </div>
             <div className="text-left">
               <p className="text-xs font-bold text-slate-900 leading-tight">{user?.fullName || 'System Administrator'}</p>
-              <p className="text-[10px] font-mono text-slate-400 leading-tight">{user?.employeeId || 'GI-EMP-000001'}</p>
+              <p className="text-[10px] font-mono text-slate-500 leading-tight">{user?.employeeId || 'GI-EMP-000001'}</p>
             </div>
             <button
               type="button"
               onClick={() => logout()}
-              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all border border-slate-200 hover:border-rose-200 cursor-pointer ml-1"
+              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all border border-slate-200 hover:border-rose-200 cursor-pointer"
               title="Sign Out"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -218,7 +244,7 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({ onSelectPlat
                   return (
                     <div
                       key={box.id}
-                      onClick={() => setActiveTab(box.id)}
+                      onClick={() => navigateTo(box.id)}
                       className={`${box.flowClass} group relative bg-white hover:bg-slate-50/70 border-2 border-slate-200 hover:border-[#0D9488] rounded-2xl p-5 md:p-6 transition-all duration-300 shadow-sm hover:shadow-xl hover:-translate-y-1.5 cursor-pointer flex flex-col justify-between items-center text-center`}
                     >
                       {/* Top Icon */}
@@ -253,13 +279,11 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({ onSelectPlat
               <CmsDashboardView
                 onNavigateTab={(tab, clientId) => {
                   if (tab === 'cms-selected-client' && clientId) {
-                    setSelectedClientId(clientId);
-                    setClientSubTab('profile');
-                    setActiveTab('cms-selected-client');
+                    navigateTo('cms-selected-client', clientId, 'profile');
                   } else if (tab === 'cms-onboarding') {
-                    setActiveTab('cms-onboarding');
+                    navigateTo('cms-onboarding');
                   } else {
-                    setActiveTab('cms-clients');
+                    navigateTo('cms-clients');
                   }
                 }}
               />
@@ -268,22 +292,18 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({ onSelectPlat
             {activeTab === 'cms-onboarding' && (
               <CmsClientOnboardingView
                 onSuccess={(id) => {
-                  setSelectedClientId(id);
-                  setClientSubTab('profile');
-                  setActiveTab('cms-selected-client');
+                  navigateTo('cms-selected-client', id, 'profile');
                 }}
-                onCancel={() => setActiveTab('cms-hub')}
+                onCancel={handleStepBack}
               />
             )}
 
             {activeTab === 'cms-clients' && (
               <CmsClientsListView
                 onSelectClient={(id, tab) => {
-                  setSelectedClientId(id);
-                  setClientSubTab(tab || 'profile');
-                  setActiveTab('cms-selected-client');
+                  navigateTo('cms-selected-client', id, tab || 'profile');
                 }}
-                onNavigateToOnboarding={() => setActiveTab('cms-onboarding')}
+                onNavigateToOnboarding={() => navigateTo('cms-onboarding')}
               />
             )}
 
@@ -291,10 +311,8 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({ onSelectPlat
               <CmsSelectedClientShell
                 clientId={selectedClientId}
                 initialTab={clientSubTab}
-                onBack={() => {
-                  setSelectedClientId(null);
-                  setActiveTab('cms-clients');
-                }}
+                initialEmsTab={emsSubTab}
+                onBack={handleStepBack}
               />
             )}
           </main>

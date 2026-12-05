@@ -97,7 +97,16 @@ export const DocumentsKycView: React.FC<DocumentsKycViewProps> = ({
       const res = await fetch(`/api/documents/kyc?${query.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        setDocuments(data.documents || []);
+        const normalized = (data.documents || []).map((d: any) => ({
+          ...d,
+          employeeName: d.employeeName || d.employee?.fullName || 'Unknown Employee',
+          employeeId: d.employee?.employeeId || d.employeeId || 'N/A',
+          clientName: d.clientName || d.employee?.client?.companyName || 'Growth India Core',
+          category: d.category || d.documentType || 'General Document',
+          uploadedAt: d.uploadedAt || d.createdAt,
+          fileUrl: d.fileUrl || d.fileStoragePath,
+        }));
+        setDocuments(normalized);
       }
     } catch (err) {
       console.error('Failed to load KYC documents', err);
@@ -118,6 +127,12 @@ export const DocumentsKycView: React.FC<DocumentsKycViewProps> = ({
       console.error('Failed to load clients', err);
     }
   };
+
+  useEffect(() => {
+    if (initialClientId !== undefined) {
+      setClientFilter(initialClientId || '');
+    }
+  }, [initialClientId]);
 
   useEffect(() => {
     fetchDocuments();
@@ -214,9 +229,17 @@ export const DocumentsKycView: React.FC<DocumentsKycViewProps> = ({
       {/* Toast Alert */}
       {toast && (
         <div
-          className="fixed top-4 right-4 z-50 px-4 py-3 rounded-2xl shadow-xl border text-sm font-bold flex items-center gap-2 animate-in fade-in slide-in-from-top-4 bg-rose-50 text-rose-800 border-rose-200"
+          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-2xl shadow-xl border text-sm font-bold flex items-center gap-2 animate-in fade-in slide-in-from-top-4 ${
+            toast.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
+          }`}
         >
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          )}
           <span>{toast.message}</span>
         </div>
       )}
@@ -382,11 +405,11 @@ export const DocumentsKycView: React.FC<DocumentsKycViewProps> = ({
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200 text-growth-teal font-bold flex items-center justify-center text-xs">
-                          {doc.employeeName.charAt(0)}
+                          {(doc.employeeName || 'E').charAt(0).toUpperCase()}
                         </div>
                         <div>
-                          <div className="font-bold text-slate-900">{doc.employeeName}</div>
-                          <div className="font-mono text-[10px] text-slate-400">{doc.employeeId}</div>
+                          <div className="font-bold text-slate-900">{doc.employeeName || 'Unknown Employee'}</div>
+                          <div className="font-mono text-[10px] text-slate-400">{doc.employeeId || 'N/A'}</div>
                         </div>
                       </div>
                     </td>

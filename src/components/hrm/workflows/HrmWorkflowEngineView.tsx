@@ -140,24 +140,19 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
   };
 
   return (
-    <div className="space-y-8 animate-fadeIn">
+    <div className="space-y-6 animate-fadeIn">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-black text-slate-900">Customization & Workflow Engine</h1>
-            <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/20">
-              Core Engine
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Define dynamic approval workflows: <strong className="text-[#0D9488]">Event → Conditions → Approval Steps → Action → Notification</strong>
-          </p>
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl px-6 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">Customization &amp; Workflow Engine</h1>
+          <span className="text-xs font-black uppercase px-2.5 py-1 rounded-lg bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/20">
+            Core Engine
+          </span>
         </div>
 
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+          className="px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold transition-all shadow-xs flex items-center gap-2 self-start sm:self-auto cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>New Workflow Rule</span>
@@ -166,7 +161,7 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
 
       {/* Visual Workflow Rules Grid */}
       <div className="space-y-4">
-        <h2 className="text-xs font-extrabold uppercase text-slate-400 tracking-wider flex items-center gap-2">
+        <h2 className="text-sm font-extrabold uppercase text-slate-600 tracking-wider flex items-center gap-2">
           <Zap className="w-4 h-4 text-[#0D9488]" />
           <span>Active Organization Workflows</span>
         </h2>
@@ -175,68 +170,62 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
           {workflows.map((wf) => (
             <div
               key={wf.id}
-              className="bg-white border border-[#E2E8F0] rounded-3xl p-6 shadow-xs hover:border-[#0D9488]/50 transition-all space-y-4"
+              className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-xs hover:border-[#0D9488]/50 transition-all space-y-4"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#0D9488]/10 text-[#0D9488] flex items-center justify-center font-bold">
+                  <div className="w-10 h-10 rounded-xl bg-[#0D9488]/10 text-[#0D9488] flex items-center justify-center font-bold shrink-0">
                     <Sliders className="w-5 h-5" />
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-slate-900">{wf.title}</h3>
-                    <p className="text-xs text-slate-400 font-mono mt-0.5">Event Trigger: {wf.triggerEvent}</p>
+                    <p className="text-xs text-slate-500 font-mono mt-0.5">Event Trigger: {wf.triggerEvent}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     LIVE ACTIVE
                   </span>
                   <button
                     onClick={() => handleTestExecute(wf.id)}
                     disabled={simulating}
-                    className="px-3.5 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-600 font-bold text-xs flex items-center gap-1.5 transition-colors border border-orange-200 disabled:opacity-50"
+                    className="px-4 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold text-sm flex items-center gap-1.5 transition-colors border border-orange-200 disabled:opacity-50 cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5 fill-current text-orange-500" />
-                    <span>Simulate & Execute Trigger</span>
+                    <span>Simulate &amp; Execute Trigger</span>
                   </button>
                 </div>
               </div>
 
               {/* Visual Pipeline Flow */}
-              <div className="bg-slate-50/80 rounded-2xl p-4 border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
+              <div className="bg-slate-50/80 rounded-2xl p-4 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
                 {/* 1. Trigger */}
-                <div className="w-full md:w-auto p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">1. Trigger Event</span>
-                  <p className="font-bold text-[#0D9488] font-mono mt-0.5">{wf.triggerEvent}</p>
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
+                  <span className="text-xs uppercase font-bold text-slate-500">1. Trigger Event</span>
+                  <p className="font-bold text-[#0D9488] font-mono mt-1">{wf.triggerEvent}</p>
                 </div>
 
-                <ArrowRight className="w-4 h-4 text-slate-400 hidden md:block shrink-0" />
-
                 {/* 2. Condition */}
-                <div className="w-full md:w-auto p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">2. Condition Check</span>
-                  <p className="font-bold text-slate-800 font-mono mt-0.5">
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
+                  <span className="text-xs uppercase font-bold text-slate-500">2. Condition Check</span>
+                  <p className="font-bold text-slate-800 font-mono mt-1">
                     {wf.condition?.field} {wf.condition?.operator === 'GREATER_THAN' ? '>' : '='} {wf.condition?.value}
                   </p>
                 </div>
 
-                <ArrowRight className="w-4 h-4 text-slate-400 hidden md:block shrink-0" />
-
                 {/* 3. Steps */}
-                <div className="w-full md:w-auto p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">3. Approval Chain</span>
-                  <p className="font-bold text-slate-900 mt-0.5">
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
+                  <span className="text-xs uppercase font-bold text-slate-500">3. Approval Chain</span>
+                  <p className="font-bold text-slate-900 mt-1">
                     {wf.steps?.map((s) => s.approverRole).join(' → ')}
                   </p>
                 </div>
 
-                <ArrowRight className="w-4 h-4 text-slate-400 hidden md:block shrink-0" />
-
                 {/* 4. Action */}
-                <div className="w-full md:w-auto p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">4. Action & Notify</span>
-                  <p className="font-bold text-[#0D9488] mt-0.5">Automate Ledger + Alert</p>
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
+                  <span className="text-xs uppercase font-bold text-slate-500">4. Action &amp; Notify</span>
+                  <p className="font-bold text-[#0D9488] mt-1">Automate Ledger + Alert</p>
                 </div>
               </div>
             </div>
@@ -246,40 +235,40 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
 
       {/* Simulation Execution Monitor Output (Clean White Surface) */}
       {simulationResult && (
-        <div className="bg-white border border-[#0D9488]/40 rounded-3xl p-6 shadow-sm space-y-4 animate-fadeIn">
+        <div className="bg-white border border-[#0D9488]/40 rounded-2xl p-6 shadow-sm space-y-4 animate-fadeIn">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-orange-500" />
-              <h3 className="text-sm font-bold text-slate-900">Live Workflow Engine Execution Report</h3>
+              <h3 className="text-base font-bold text-slate-900">Live Workflow Engine Execution Report</h3>
             </div>
-            <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+            <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
               Trigger Status: SUCCESS
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="space-y-1">
-              <p><span className="text-slate-400">Workflow:</span> <strong className="text-slate-900">{simulationResult.workflowTitle}</strong></p>
-              <p><span className="text-slate-400">Event Received:</span> <strong className="font-mono text-[#0D9488]">{simulationResult.eventReceived}</strong></p>
-              <p><span className="text-slate-400">Condition Evaluated:</span> <strong className="text-emerald-600">TRUE (Criteria Met)</strong></p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div className="space-y-1.5">
+              <p><span className="text-slate-500">Workflow:</span> <strong className="text-slate-900">{simulationResult.workflowTitle}</strong></p>
+              <p><span className="text-slate-500">Event Received:</span> <strong className="font-mono text-[#0D9488]">{simulationResult.eventReceived}</strong></p>
+              <p><span className="text-slate-500">Condition Evaluated:</span> <strong className="text-emerald-600">TRUE (Criteria Met)</strong></p>
             </div>
-            <div className="space-y-1">
-              <p><span className="text-slate-400">Scheduled Action:</span> <strong className="text-slate-900">{simulationResult.actionScheduled}</strong></p>
-              <p><span className="text-slate-400">Notifications Sent:</span> <strong className="text-orange-600">{simulationResult.notificationsDispatched?.length} alerts dispatched</strong></p>
+            <div className="space-y-1.5">
+              <p><span className="text-slate-500">Scheduled Action:</span> <strong className="text-slate-900">{simulationResult.actionScheduled}</strong></p>
+              <p><span className="text-slate-500">Notifications Sent:</span> <strong className="text-orange-600">{simulationResult.notificationsDispatched?.length} alerts dispatched</strong></p>
             </div>
           </div>
 
           {/* Steps Timeline */}
-          <div className="space-y-2 pt-2 border-t border-slate-100">
-            <p className="text-[10px] font-bold uppercase text-slate-400">Steps Dispatched to Task Queue:</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="space-y-2 pt-3 border-t border-slate-100">
+            <p className="text-xs font-bold uppercase text-slate-500">Steps Dispatched to Task Queue:</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {simulationResult.stepsExecuted?.map((s: any) => (
-                <div key={s.step} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center justify-between">
+                <div key={s.step} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm flex items-center justify-between">
                   <div>
                     <p className="font-bold text-slate-900">Step {s.step}: {s.name}</p>
-                    <p className="text-[10px] text-slate-400">Assigned to: {s.approver}</p>
+                    <p className="text-xs text-slate-500">Assigned to: {s.approver}</p>
                   </div>
-                  <span className="text-[10px] font-mono text-[#0D9488] font-bold">{s.deadline}</span>
+                  <span className="text-xs font-mono text-[#0D9488] font-bold">{s.deadline}</span>
                 </div>
               ))}
             </div>
@@ -288,34 +277,31 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
       )}
 
       {/* Custom Fields Engine Section */}
-      <div className="bg-white border border-[#E2E8F0] rounded-3xl p-6 shadow-xs space-y-5">
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Custom Form Fields Engine</h3>
-            <p className="text-xs text-slate-500">Extend employee profiles, job openings, and leave forms with custom metadata.</p>
-          </div>
-          <span className="text-xs font-mono text-[#0D9488] font-bold">{customFields.length} active custom fields</span>
+          <h3 className="text-base font-bold text-slate-900">Custom Form Fields Engine</h3>
+          <span className="text-sm font-mono text-[#0D9488] font-bold">{customFields.length} active custom fields</span>
         </div>
 
         {/* Existing Custom Fields Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-[#F0FDFA] border-b border-[#E2E8F0] text-[10px] uppercase font-bold text-slate-500">
+          <table className="w-full text-left text-sm text-slate-700">
+            <thead className="bg-[#F0FDFA] border-b border-[#E2E8F0] text-xs uppercase font-bold text-slate-600">
               <tr>
-                <th className="px-4 py-2.5">Entity Module</th>
-                <th className="px-4 py-2.5">Field Label</th>
-                <th className="px-4 py-2.5">Data Type</th>
-                <th className="px-4 py-2.5 text-right">Status</th>
+                <th className="px-4 py-3">Entity Module</th>
+                <th className="px-4 py-3">Field Label</th>
+                <th className="px-4 py-3">Data Type</th>
+                <th className="px-4 py-3 text-right">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {customFields.map((cf) => (
                 <tr key={cf.id} className="hover:bg-[#F0FDFA]/70">
-                  <td className="px-4 py-2.5 font-bold text-[#0D9488] font-mono text-[11px]">{cf.entity}</td>
-                  <td className="px-4 py-2.5 font-bold text-slate-900">{cf.label}</td>
-                  <td className="px-4 py-2.5 font-mono text-slate-500 text-[11px]">{cf.type}</td>
-                  <td className="px-4 py-2.5 text-right">
-                    <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+                  <td className="px-4 py-3 font-bold text-[#0D9488] font-mono text-xs">{cf.entity}</td>
+                  <td className="px-4 py-3 font-bold text-slate-900">{cf.label}</td>
+                  <td className="px-4 py-3 font-mono text-slate-600 text-xs">{cf.type}</td>
+                  <td className="px-4 py-3 text-right">
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-md">
                       ACTIVE
                     </span>
                   </td>
@@ -326,25 +312,25 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
         </div>
 
         {/* Add Field Inline Form */}
-        <form onSubmit={handleAddCustomField} className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row gap-3 items-end">
-          <div className="flex-1">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">New Field Label</label>
+        <form onSubmit={handleAddCustomField} className="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div className="sm:col-span-6">
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">New Field Label</label>
             <input
               type="text"
               required
               placeholder="e.g. Passport Expiry Date"
               value={newFieldLabel}
               onChange={(e) => setNewFieldLabel(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#0D9488] focus:ring-1 focus:ring-[#0D9488]"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#0D9488] focus:ring-1 focus:ring-[#0D9488]"
             />
           </div>
 
-          <div className="w-40">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">Target Entity</label>
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Target Entity</label>
             <select
               value={newFieldEntity}
               onChange={(e) => setNewFieldEntity(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#0D9488] bg-white"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#0D9488] bg-white font-semibold"
             >
               <option value="EMPLOYEE">Employee</option>
               <option value="CANDIDATE">Candidate ATS</option>
@@ -352,12 +338,12 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
             </select>
           </div>
 
-          <div className="w-32">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">Type</label>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Type</label>
             <select
               value={newFieldType}
               onChange={(e) => setNewFieldType(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#0D9488] bg-white"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#0D9488] bg-white font-semibold"
             >
               <option value="TEXT">Text</option>
               <option value="NUMBER">Number</option>
@@ -366,12 +352,14 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
             </select>
           </div>
 
-          <button
-            type="submit"
-            className="px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-          >
-            Add Field
-          </button>
+          <div className="sm:col-span-1">
+            <button
+              type="submit"
+              className="w-full px-4 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-xl text-sm font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
+            >
+              Add Field
+            </button>
+          </div>
         </form>
       </div>
 
@@ -380,13 +368,13 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl p-6 max-w-lg w-full shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900">Create Workflow Automation Rule</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer">
+              <h3 className="text-base font-bold text-slate-900">Create Workflow Automation Rule</h3>
+              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer text-base">
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleCreateWorkflow} className="space-y-3 text-xs">
+            <form onSubmit={handleCreateWorkflow} className="space-y-3.5 text-sm">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Workflow Title</label>
                 <input

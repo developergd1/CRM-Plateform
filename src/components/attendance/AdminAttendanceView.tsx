@@ -27,6 +27,7 @@ import {
 import { TimePicker12, formatTo12Hour, formatClockTime } from '@/components/common/TimePicker12';
 import { clientCache } from '@/lib/client-cache';
 import { exportAttendanceToExcel } from '@/lib/excel-export';
+import { useUrlQuerySync } from '@/hooks/useUrlQueryState';
 
 export interface AdminAttendanceViewProps {
   initialTab?: 'workforce' | 'logs' | 'policy';
@@ -39,34 +40,67 @@ export const AdminAttendanceView: React.FC<AdminAttendanceViewProps> = ({
   initialClientId,
   hideClientFilter = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'workforce' | 'logs' | 'policy'>(initialTab || 'workforce');
+  const { getParam, setParams } = useUrlQuerySync();
+  const [activeTab, setActiveTabState] = useState<'workforce' | 'logs' | 'policy'>(() => {
+    const sub = getParam('subtab');
+    if (sub === 'workforce' || sub === 'logs' || sub === 'policy') return sub;
+    return initialTab || 'workforce';
+  });
+
+  const setActiveTab = (tab: 'workforce' | 'logs' | 'policy') => {
+    setActiveTabState(tab);
+    setParams({ subtab: tab }, 'push');
+  };
 
   useEffect(() => {
-    if (initialTab) {
-      setActiveTab(initialTab);
+    const sub = getParam('subtab');
+    if (sub === 'workforce' || sub === 'logs' || sub === 'policy') {
+      setActiveTabState(sub);
+    } else if (initialTab) {
+      setActiveTabState(initialTab);
     }
-  }, [initialTab]);
+  }, [initialTab, getParam]);
 
   const cachedClients = clientCache.get<any[]>('platform_clients_list', 15 * 60 * 1000);
   const [clients, setClients] = useState<any[]>(() => cachedClients || []);
   const [selectedClientId, setSelectedClientId] = useState<string>(initialClientId || '');
+
+  useEffect(() => {
+    if (initialClientId !== undefined) {
+      setSelectedClientId(initialClientId || '');
+    }
+  }, [initialClientId]);
 
   const workforceCacheKey = `workforce_live_${selectedClientId || 'all'}`;
   const cachedWorkforce = clientCache.get<any>(workforceCacheKey, 10 * 1000);
   const [workforceData, setWorkforceData] = useState<any>(() => cachedWorkforce || null);
   const [loading, setLoading] = useState(() => !cachedWorkforce);
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [searchTerm, setSearchTermState] = useState(() => getParam('search', ''));
+  const [statusFilter, setStatusFilterState] = useState(() => getParam('status', 'ALL') || 'ALL');
+  const setSearchTerm = (val: string) => {
+    setSearchTermState(val);
+    setParams({ search: val });
+  };
+  const setStatusFilter = (val: string) => {
+    setStatusFilterState(val);
+    setParams({ status: val });
+  };
   const [selectedTimelineEmp, setSelectedTimelineEmp] = useState<any | null>(null);
   const [timelineEvents, setTimelineEvents] = useState<any[]>([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
 
   // Logs state
-  const [selectedMonth, setSelectedMonth] = useState(() => {
+  const [selectedMonth, setSelectedMonthState] = useState(() => {
+    const m = getParam('month');
+    if (m && /^\d{4}-\d{2}$/.test(m)) return m;
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
+  const setSelectedMonth = (val: string) => {
+    setSelectedMonthState(val);
+    setParams({ month: val });
+  };
   const [historyData, setHistoryData] = useState<any>(null);
 
   // Policy editor state
@@ -635,14 +669,22 @@ export const AdminAttendanceView: React.FC<AdminAttendanceViewProps> = ({
                       const outStr = r.checkOutTime ? formatClockTime(r.checkOutTime) : '—';
                       const workHrs = `${Math.floor((r.totalWorkMinutes || 0) / 60)}h ${(r.totalWorkMinutes || 0) % 60}m`;
 
-                      let badgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-                      let displayStatus = r.status;
-                      if (r.status === 'LATE') badgeColor = 'bg-amber-50 text-amber-700 border-amber-200';
-                      if (r.status === 'HALF_DAY') badgeColor = 'bg-yellow-50 text-yellow-700 border-yellow-200';
-                      if (r.status === 'ON_LEAVE') {
-                        badgeColor = 'bg-purple-50 text-purple-700 border-purple-200';
-                        displayStatus = 'ON LEAVE';
-                      }
+                      const statusStyles: Record<string, { color: string; label: string }> = {
+                        PRESENT: { color: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: 'PRESENT' },
+                        ABSENT: { color: 'bg-rose-50 text-rose-700 border-rose-200', label: 'ABSENT' },
+                        EARLY_EXIT: { color: 'bg-orange-50 text-orange-700 border-orange-200', label: 'EARLY EXIT' },
+                        LATE: { color: 'bg-amber-50 text-amber-700 border-amber-200', label: 'LATE' },
+                        HALF_DAY: { color: 'bg-yellow-50 text-yellow-700 border-yellow-200', label: 'HALF DAY' },
+                        ON_LEAVE: { color: 'bg-purple-50 text-purple-700 border-purple-200', label: 'ON LEAVE' },
+                        WEEKEND: { color: 'bg-slate-100 text-slate-600 border-slate-200', label: 'WEEKEND' },
+                        HOLIDAY: { color: 'bg-slate-100 text-slate-600 border-slate-200', label: 'HOLIDAY' },
+                      };
+                      const statusMeta = statusStyles[r.status] || {
+                        color: 'bg-slate-100 text-slate-700 border-slate-200',
+                        label: r.status || 'UNKNOWN',
+                      };
+                      const badgeColor = statusMeta.color;
+                      const displayStatus = statusMeta.label;
 
                       return (
                         <tr key={r.id} className="interactive-row-hover hover:bg-teal-50/20 transition">

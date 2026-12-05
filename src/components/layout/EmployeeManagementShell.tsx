@@ -13,7 +13,6 @@ import { EmsOverviewDashboard } from '../dashboard/EmsOverviewDashboard';
 
 // Module 1: Staff & Directory
 import { EmployeesView } from '../employees/EmployeesView';
-import { Employee360View } from '../employees/Employee360View';
 import { EmployeeOnboardingWizard } from '../employees/EmployeeOnboardingWizard';
 import { OrganizationStructureView } from '../employees/OrganizationStructureView';
 
@@ -52,11 +51,6 @@ export const EmployeeManagementShell: React.FC<EmployeeManagementShellProps> = (
   const [activeTab, setActiveTab] = useState<string>('ems-overview');
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
 
-  const handleNavigateTo360 = (empId: string) => {
-    setSelectedEmpId(empId);
-    setActiveTab('employee-360');
-  };
-
   const renderActiveView = () => {
     switch (activeTab) {
       // 0. Overview
@@ -74,12 +68,9 @@ export const EmployeeManagementShell: React.FC<EmployeeManagementShellProps> = (
       case 'employees':
         return (
           <EmployeesView
-            onNavigateTo360={handleNavigateTo360}
             onNavigateToOnboarding={() => setActiveTab('onboarding')}
           />
         );
-      case 'employee-360':
-        return <Employee360View initialEmployeeId={selectedEmpId || undefined} />;
       case 'onboarding':
         return (
           <EmployeeOnboardingWizard
@@ -145,7 +136,6 @@ export const EmployeeManagementShell: React.FC<EmployeeManagementShellProps> = (
       default:
         return (
           <EmployeesView
-            onNavigateTo360={handleNavigateTo360}
             onNavigateToOnboarding={() => setActiveTab('onboarding')}
           />
         );
@@ -163,12 +153,8 @@ export const EmployeeManagementShell: React.FC<EmployeeManagementShellProps> = (
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Single Unified Header Bar: Search on Left, Icons & Switcher on Top-Right */}
         <Header
-          onSearchSelect={(term) => {
-            if (term.startsWith('GI-EMP-') || term.startsWith('EMP-')) {
-              handleNavigateTo360(term);
-            } else {
-              setActiveTab('employees');
-            }
+          onSearchSelect={() => {
+            setActiveTab('employees');
           }}
           rightSlot={
             <PlatformSwitcherDropdown

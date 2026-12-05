@@ -156,17 +156,6 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
 
               <button
                 type="button"
-                onClick={() => setActiveTab('employee-360')}
-                className={navItemClass('employee-360')}
-              >
-                <div className="flex items-center gap-2.5">
-                  <UserCheck className={iconClass('employee-360')} />
-                  <span>Employee 360</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setActiveTab('onboarding')}
                 className={navItemClass('onboarding')}
               >

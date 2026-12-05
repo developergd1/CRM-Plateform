@@ -36,11 +36,17 @@ export async function GET(req: NextRequest) {
         where.assignedToId = empId;
       }
     } else if (view === 'client-tasks') {
-      // Tasks delegated by Corporate Clients
-      where.clientId = { not: null };
+      // Tasks delegated by Corporate Clients (preserve explicit tenant/client scope if set)
+      if (!where.clientId) {
+        where.clientId = { not: null };
+      }
     } else if (view === 'admin-tasks') {
-      // Internal platform / Admin tasks
-      where.clientId = null;
+      // Internal platform / Admin tasks (preserve explicit tenant/client scope if set)
+      if (!where.clientId) {
+        where.clientId = null;
+      } else {
+        where.createdBy = { user: { role: { name: { not: 'CLIENT' } } } };
+      }
     } else if (view === 'assigned-by-me') {
       if (user.role === 'CLIENT') {
         const client = await prisma.client.findFirst({

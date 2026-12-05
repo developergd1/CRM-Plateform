@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { parseClientRoute, buildClientUrl } from '@/lib/routes';
 import { GrowthIndiaLogo } from '@/components/brand/GrowthIndiaLogo';
 import {
   Building2,
@@ -127,20 +129,33 @@ export const getSectionForTab = (rawTab: string | null | undefined): ClientSecti
 
 export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab = 'overview' }) => {
   const { user, loading: authLoading, logout } = useAuth();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const parsedRoute = parseClientRoute(pathname, searchParams);
 
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        if (typeof window !== 'undefined') window.location.href = '/';
+        router.replace('/');
       } else if (user.role !== 'CLIENT') {
-        if (typeof window !== 'undefined') {
-          window.location.href = user.role === 'EMPLOYEE' ? '/employee' : '/growthIndia';
-        }
+        router.replace(user.role === 'EMPLOYEE' ? '/employee' : '/growthIndia');
       }
     }
-  }, [user, authLoading]);
+  }, [user, authLoading, router]);
+
+  useEffect(() => {
+    const tabParam = searchParams?.get('tab');
+    if (pathname === '/client' && tabParam && tabParam.toLowerCase() !== 'gateway') {
+      const targetUrl = buildClientUrl(tabParam);
+      if (targetUrl !== '/client') {
+        router.replace(targetUrl);
+      }
+    }
+  }, [pathname, searchParams, router]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -149,57 +164,15 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
     } catch (e) {
       console.error('Logout error:', e);
     } finally {
-      if (typeof window !== 'undefined') {
-        window.location.href = '/';
-      }
+      router.replace('/');
     }
   };
 
-  const getInitialSubTab = (): string => {
-    if (typeof window !== 'undefined') {
-      const p = new URLSearchParams(window.location.search).get('tab');
-      if (p && ['attendance', 'timesheets', 'reports', 'workforce'].includes(p.toLowerCase())) {
-        return p.toLowerCase();
-      }
-    }
-    if (initialTab && ['attendance', 'timesheets', 'reports', 'workforce'].includes(initialTab.toLowerCase())) {
-      return initialTab.toLowerCase();
-    }
-    return 'attendance';
-  };
-
-  const getInitialTab = (): string => {
-    if (typeof window !== 'undefined') {
-      const param = new URLSearchParams(window.location.search).get('tab');
-      if (param) return normalizeClientTab(param);
-    }
-    return normalizeClientTab(initialTab);
-  };
-
-  const getInitialSection = (): ClientSectionId => {
-    if (typeof window !== 'undefined') {
-      const p = new URLSearchParams(window.location.search).get('tab');
-      if (p) {
-        if (p.toLowerCase() === 'gateway') return 'GATEWAY';
-        if (!['overview', 'dashboard'].includes(p.toLowerCase())) {
-          return getSectionForTab(p);
-        }
-      }
-      try {
-        const saved = localStorage.getItem('gi_client_selected_section') as ClientSectionId;
-        if (saved && ['WORKSPACE', 'EMS', 'HRM', 'SECURITY'].includes(saved)) {
-          return saved;
-        }
-      } catch {}
-    }
-    return 'GATEWAY';
-  };
-
-  const [activeTab, setActiveTab] = useState<string>(getInitialTab);
-  const [selectedSection, setSelectedSection] = useState<ClientSectionId>(getInitialSection);
+  const activeTab: string = parsedRoute.tab || normalizeClientTab(initialTab);
+  const selectedSection: ClientSectionId = parsedRoute.section;
   const [sectionDropdownOpen, setSectionDropdownOpen] = useState(false);
   const sectionDropdownRef = React.useRef<HTMLDivElement>(null);
-  const [attendanceSubTab, setAttendanceSubTab] = useState<string>(getInitialSubTab);
+  const attendanceSubTab: string = parsedRoute.attendanceSubTab || 'attendance';
   const [empViewMode, setEmpViewMode] = useState<'grid' | 'table'>('table');
 
   useEffect(() => {
@@ -212,24 +185,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Sync tab with browser back and forward buttons
   useEffect(() => {
-    const handlePopState = (e: PopStateEvent) => {
-      const urlParams = new URLSearchParams(window.location.search);
-      const tabParam = urlParams.get('tab') || (e.state && e.state.tab) || initialTab || 'gateway';
-      const rawLower = tabParam.toLowerCase();
-      if (rawLower === 'gateway') {
-        setSelectedSection('GATEWAY');
-        return;
-      }
-      if (['attendance', 'timesheets', 'reports', 'workforce'].includes(rawLower)) {
-        setAttendanceSubTab(rawLower);
-      }
-      const canonical = normalizeClientTab(tabParam);
-      setActiveTab(canonical);
-      setSelectedSection(getSectionForTab(canonical));
-    };
-
     const handlePortalNavigate = (e: Event) => {
       const customEvent = e as CustomEvent<{ url?: string }>;
       const url = customEvent?.detail?.url;
@@ -238,59 +194,25 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
         const parsed = new URL(url, window.location.origin);
         const tabParam = parsed.searchParams.get('tab');
         if (tabParam) {
-          selectTab(tabParam);
+          router.push(buildClientUrl(tabParam));
+        } else if (parsed.pathname.startsWith('/client')) {
+          router.push(parsed.pathname + parsed.search);
         }
       } catch (err) {}
     };
 
-    window.addEventListener('popstate', handlePopState);
     window.addEventListener('portal-navigate', handlePortalNavigate);
     return () => {
-      window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('portal-navigate', handlePortalNavigate);
     };
-  }, [initialTab]);
+  }, [router]);
 
   const selectTab = (tabId: string, subTab?: string) => {
-    const rawLower = tabId.toLowerCase();
-    if (rawLower === 'gateway') {
-      setSelectedSection('GATEWAY');
-      try { localStorage.removeItem('gi_client_selected_section'); } catch {}
-      if (typeof window !== 'undefined') {
-        const currentUrl = new URL(window.location.href);
-        currentUrl.searchParams.set('tab', 'gateway');
-        window.history.pushState({ tab: 'gateway' }, '', currentUrl.toString());
-      }
-      return;
-    }
-    if (['attendance', 'timesheets', 'reports', 'workforce'].includes(rawLower)) {
-      setAttendanceSubTab(subTab || rawLower);
-    }
-    const canonical = normalizeClientTab(tabId);
-    setActiveTab(canonical);
-    const targetSec = getSectionForTab(canonical);
-    setSelectedSection(targetSec);
-    try {
-      localStorage.setItem('gi_client_selected_section', targetSec);
-    } catch {}
-    if (typeof window !== 'undefined') {
-      const currentUrl = new URL(window.location.href);
-      const urlTab = subTab || (canonical === 'attendance' ? (subTab || attendanceSubTab || 'attendance') : canonical);
-      if (currentUrl.searchParams.get('tab') !== urlTab) {
-        currentUrl.searchParams.set('tab', urlTab);
-        window.history.pushState({ tab: urlTab }, '', currentUrl.toString());
-      }
-    }
+    router.push(buildClientUrl(tabId, subTab));
   };
 
-  const handleSelectSection = (secId: ClientSectionId, defaultTab?: string) => {
-    setSelectedSection(secId);
-    try {
-      localStorage.setItem('gi_client_selected_section', secId);
-    } catch {}
-    if (defaultTab) {
-      selectTab(defaultTab);
-    }
+  const handleSelectSection = (_secId: ClientSectionId, defaultTab?: string) => {
+    router.push(buildClientUrl(defaultTab || 'overview'));
   };
 
   // Search & Filters
@@ -621,19 +543,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
     return user.delegatedPermissions.includes(tabId);
   };
 
-  useEffect(() => {
-    if (user?.isDelegated && user.delegatedPermissions && user.delegatedPermissions.length > 0) {
-      if (!isAllowed(activeTab)) {
-        for (const sec of navSections) {
-          const firstAllowed = sec.items.find((item) => isAllowed(item.id));
-          if (firstAllowed) {
-            setActiveTab(firstAllowed.id);
-            break;
-          }
-        }
-      }
-    }
-  }, [user?.isDelegated, user?.delegatedPermissions, activeTab]);
+  // Direct-URL access guards handled cleanly in render below
 
   if (authLoading || !user || user.role !== 'CLIENT') {
     return (
@@ -964,10 +874,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
 
             <button
               type="button"
-              onClick={() => {
-                setSelectedSection('GATEWAY');
-                try { localStorage.removeItem('gi_client_selected_section'); } catch {}
-              }}
+              onClick={() => router.push('/client')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-rose-600 text-[#0D9488] hover:text-white border border-teal-200 hover:border-rose-600 text-xs font-bold transition-all shrink-0 cursor-pointer"
               title="Back to Modules"
             >
@@ -987,6 +894,44 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
         {/* Scrollable Main Content */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 text-slate-800 space-y-6">
           <div className="w-full max-w-[1600px] mx-auto space-y-6">
+            {parsedRoute.isUnknown ? (
+              <div className="max-w-md mx-auto my-12 bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-4 shadow-sm">
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <h2 className="text-base font-black text-slate-900">Route Not Found</h2>
+                <p className="text-xs text-slate-500">
+                  The requested page <span className="font-mono font-bold text-slate-800">{pathname}</span> does not exist.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => router.push('/client')}
+                  className="px-4 py-2 bg-teal-600 text-white text-xs font-bold rounded-xl cursor-pointer"
+                >
+                  Return to Client Modules
+                </button>
+              </div>
+            ) : (selectedSection === 'HRM' && !hasHRM) || (user?.isDelegated && activeTab !== 'profile' && !isAllowed(activeTab)) ? (
+              <div className="max-w-md mx-auto my-12 bg-white border border-rose-200 rounded-3xl p-8 text-center space-y-4 shadow-sm">
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
+                  <Lock className="w-6 h-6" />
+                </div>
+                <h2 className="text-base font-black text-slate-900">Access Restricted</h2>
+                <p className="text-xs text-slate-500">
+                  {selectedSection === 'HRM' && !hasHRM
+                    ? 'The HRM module is not enabled for your organization subscription.'
+                    : 'Your delegated team account does not have permission to open this module.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => router.push('/client')}
+                  className="px-4 py-2 bg-teal-600 text-white text-xs font-bold rounded-xl cursor-pointer"
+                >
+                  Back to Authorized Modules
+                </button>
+              </div>
+            ) : (
+            <>
             {(activeTab === 'overview' || activeTab === 'dashboard' || activeTab === 'dash-overview') && (
               <div className="space-y-6">
                 {/* Welcome Banner (Clean & Non-Repetitive) */}
@@ -1642,14 +1587,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                 key={`hub-${attendanceRefreshKey}`}
                 initialSubTab={attendanceSubTab}
                 onSelectEmployee={(empId) => setSelectedEmpId(empId)}
-                onSubTabChange={(sub) => {
-                  setAttendanceSubTab(sub);
-                  if (typeof window !== 'undefined') {
-                    const currentUrl = new URL(window.location.href);
-                    currentUrl.searchParams.set('tab', sub);
-                    window.history.pushState({ tab: sub }, '', currentUrl.toString());
-                  }
-                }}
+                onSubTabChange={(sub) => selectTab('attendance', sub)}
               />
             )}
             {activeTab === 'leave' && <LeaveView />}
@@ -1787,6 +1725,8 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
                   designations: [],
                 } as any}
               />
+            )}
+            </>
             )}
           </div>
         </main>

@@ -42,23 +42,23 @@ export const PlatformSwitcherDropdown: React.FC<PlatformSwitcherDropdownProps> =
       case 'CMS':
         return {
           title: 'CMS',
-          fullTitle: 'CMS — Client Management',
+          fullTitle: 'CMS',
           icon: Building2,
           badgeColor: 'bg-[#0D9488]/10 text-[#0D9488] border-[#0D9488]/20',
           dot: 'bg-[#0D9488]',
         };
       case 'HRM':
         return {
-          title: 'HRM Suite',
-          fullTitle: 'Enterprise HRM',
+          title: 'HRM',
+          fullTitle: 'HRM',
           icon: Briefcase,
           badgeColor: 'bg-[#0D9488]/10 text-[#0D9488] border-[#0D9488]/20',
           dot: 'bg-[#0D9488]',
         };
       default:
         return {
-          title: 'Platform Hub',
-          fullTitle: 'Platform Hub',
+          title: 'Gateway',
+          fullTitle: 'Gateway',
           icon: LayoutGrid,
           badgeColor: 'bg-slate-50 text-slate-700 border-slate-200',
           dot: 'bg-slate-500',
@@ -72,13 +72,13 @@ export const PlatformSwitcherDropdown: React.FC<PlatformSwitcherDropdownProps> =
   const rawPlatforms: { id: PlatformProfile; title: string; icon: React.ElementType; color: string }[] = [
     {
       id: 'CMS',
-      title: 'CMS — Client Management',
+      title: 'CMS',
       icon: Building2,
       color: 'text-[#0D9488] bg-[#0D9488]/10',
     },
     {
       id: 'HRM',
-      title: 'Enterprise HRM Suite',
+      title: 'HRM',
       icon: Briefcase,
       color: 'text-[#0D9488] bg-[#0D9488]/10',
     },
@@ -102,7 +102,7 @@ export const PlatformSwitcherDropdown: React.FC<PlatformSwitcherDropdownProps> =
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white shadow-xl border border-slate-200 p-1.5 z-50 animate-fadeIn divide-y divide-slate-100">
+        <div className="absolute right-0 mt-2 w-44 rounded-xl bg-white shadow-xl border border-slate-200 p-1.5 z-50 animate-fadeIn divide-y divide-slate-100">
           <div className="px-2.5 py-1.5">
             <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
               Switch Platform
@@ -151,7 +151,7 @@ export const PlatformSwitcherDropdown: React.FC<PlatformSwitcherDropdownProps> =
               <div className="p-1.5 rounded-lg bg-slate-100 text-slate-600 shrink-0">
                 <LayoutGrid className="w-3.5 h-3.5" />
               </div>
-              <span>Gateway Hub</span>
+              <span>Gateway</span>
             </button>
           </div>
         </div>

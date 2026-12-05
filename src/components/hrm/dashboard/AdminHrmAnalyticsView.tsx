@@ -24,22 +24,11 @@ import {
   CartesianGrid,
 } from 'recharts';
 
-interface AdminHrmAnalyticsViewProps {
-  initialFocus?: 'overview' | 'payroll';
-}
-
-export const AdminHrmAnalyticsView: React.FC<AdminHrmAnalyticsViewProps> = ({
-  initialFocus = 'overview',
-}) => {
+export const AdminHrmAnalyticsView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
   const [search, setSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState<'ALL' | 'HRM' | 'CMS_ONLY'>('ALL');
-  const [viewMode, setViewMode] = useState<'overview' | 'payroll'>(initialFocus);
-
-  useEffect(() => {
-    setViewMode(initialFocus);
-  }, [initialFocus]);
 
   const fetchAnalytics = async () => {
     setLoading(true);
@@ -100,9 +89,7 @@ export const AdminHrmAnalyticsView: React.FC<AdminHrmAnalyticsViewProps> = ({
             <span className="text-xs text-slate-400 font-mono">Multi-Tenant Telemetry</span>
           </div>
           <h1 className="text-xl md:text-2xl font-black text-slate-900 mt-1">
-            {viewMode === 'payroll'
-              ? 'Platform Payroll & Statutory Analytics'
-              : 'Admin HRM & Client Workforce Analytics'}
+            Admin HRM &amp; Payroll Analytics
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Aggregated cross-client HRM adoption, workforce attendance health, and payroll volume across all organizations.
@@ -110,26 +97,6 @@ export const AdminHrmAnalyticsView: React.FC<AdminHrmAnalyticsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setViewMode('overview')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                viewMode === 'overview' ? 'bg-white text-teal-700 shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Workforce Overview
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('payroll')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                viewMode === 'payroll' ? 'bg-white text-teal-700 shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Payroll & Statutory
-            </button>
-          </div>
           <button
             type="button"
             onClick={fetchAnalytics}
@@ -300,9 +267,9 @@ export const AdminHrmAnalyticsView: React.FC<AdminHrmAnalyticsViewProps> = ({
             <tbody className="divide-y divide-slate-100 text-xs">
               {filteredClients.length > 0 ? (
                 filteredClients.map((c) => (
-                  <tr key={c.id} className="hover:bg-teal-50/20 transition">
+                  <tr key={c.id} className="interactive-row-hover hover:bg-teal-50/30 transition cursor-pointer">
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{c.companyName}</div>
+                      <div className="title-interactive-hover font-bold text-slate-900 inline-block">{c.companyName}</div>
                       <div className="text-[11px] font-mono text-teal-700">{c.clientId}</div>
                     </td>
                     <td className="py-3.5 px-4">

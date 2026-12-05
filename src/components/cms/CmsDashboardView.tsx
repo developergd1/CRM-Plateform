@@ -5,19 +5,25 @@ import {
   Building2,
   Users,
   ShieldAlert,
-  CheckCircle2,
-  Clock,
   ArrowUpRight,
   RefreshCw,
   Plus,
-  Compass,
-  Briefcase,
   Layers,
   ChevronRight,
-  TrendingUp,
   UserCheck,
-  UserX,
+  BarChart3,
+  PieChart as PieChartIcon,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Cell,
+} from 'recharts';
 
 interface CmsDashboardViewProps {
   onNavigateTab: (tab: string, clientId?: string) => void;
@@ -56,9 +62,9 @@ export const CmsDashboardView: React.FC<CmsDashboardViewProps> = ({ onNavigateTa
 
   if (loading && !data) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-[400px] space-y-3">
-        <div className="w-8 h-8 rounded-full border-2 border-slate-200 border-t-[#0D9488] animate-spin" />
-        <p className="text-xs font-semibold text-slate-500">Loading Client Management System metrics...</p>
+      <div className="flex-1 flex flex-col items-center justify-center min-h-[420px] space-y-3">
+        <div className="w-9 h-9 rounded-full border-2 border-slate-200 border-t-[#0D9488] animate-spin" />
+        <p className="text-sm font-semibold text-slate-600">Loading CMS Dashboard...</p>
       </div>
     );
   }
@@ -73,325 +79,374 @@ export const CmsDashboardView: React.FC<CmsDashboardViewProps> = ({ onNavigateTa
     blockedEmployees: 0,
   };
 
-  const moduleDist = data?.moduleDistribution || { EMS: 0, HRM: 0, totalSubscribedClients: 0 };
+  const moduleDist = data?.moduleDistribution || { CMS: 0, EMS: 0, HRM: 0, totalSubscribedClients: 0 };
   const recentClients = data?.recentClients || [];
   const clientWiseSummary = data?.clientWiseSummary || [];
   const recentActivity = data?.recentActivity || [];
 
+  const cmsCount = moduleDist.CMS ?? moduleDist.EMS ?? kpis.totalClients ?? 0;
+  const hrmCount = moduleDist.HRM ?? 0;
+  const activeRate = kpis.totalClients > 0 ? Math.round((kpis.activeClients / kpis.totalClients) * 100) : 0;
+
+  // Graph 1: Top Organizations by Staff Count (top 8 with staff)
+  const workforceChartData = [...clientWiseSummary]
+    .filter((c: any) => (c.employeeCount || 0) > 0)
+    .sort((a: any, b: any) => (b.employeeCount || 0) - (a.employeeCount || 0))
+    .slice(0, 8)
+    .map((c: any) => ({
+      name: c.companyName?.length > 15 ? `${c.companyName.slice(0, 13)}…` : c.companyName || c.clientId,
+      fullName: c.companyName || c.clientId,
+      staff: c.employeeCount || 0,
+    }));
+
+  // Graph 2: Platform Breakdown (Clients, Modules, Staff)
+  const platformChartData = [
+    { name: 'Active Clients', value: kpis.activeClients || 0, color: '#0d9488' },
+    { name: 'Inactive Clients', value: kpis.inactiveClients || 0, color: '#94a3b8' },
+    { name: 'CMS Module', value: cmsCount, color: '#0284c7' },
+    { name: 'HRM Module', value: hrmCount, color: '#7c3aed' },
+    { name: 'Active Staff', value: kpis.activeEmployees || 0, color: '#10b981' },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner & Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-        <div>
-          <h1 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <span>Client Management System (CMS)</span>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/20">
-              Admin Governance
-            </span>
+    <div className="w-full space-y-6 pb-8">
+      {/* Top Action Header (Clean Title Only) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white px-6 py-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">
+            Client Management System (CMS)
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Centralized multi-tenant repository of all onboarded organizations, account credentials, and client-specific workforce.
-          </p>
+          <span className="text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#0D9488]/10 text-[#0D9488] border border-[#0D9488]/25">
+            Admin Governance
+          </span>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={fetchDashboardData}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition-all cursor-pointer"
-            title="Refresh metrics"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-800 text-sm font-bold rounded-xl border border-slate-200 transition-all cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin text-[#0D9488]' : ''}`} />
+            <RefreshCw className={`w-4 h-4 text-slate-600 ${loading ? 'animate-spin text-[#0D9488]' : ''}`} />
             <span>Refresh</span>
           </button>
 
           <button
             type="button"
             onClick={() => onNavigateTab('cms-onboarding')}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Onboard New Client</span>
+            <span>Onboard New Client</span>
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-medium">
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700 font-semibold">
           {error}
         </div>
       )}
 
-      {/* Primary KPI Metrics Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {/* Total Clients */}
+      {/* Row 1: 4 Balanced KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div
           onClick={() => onNavigateTab('cms-clients')}
-          className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-[#0D9488] transition-all cursor-pointer group flex flex-col justify-between"
+          className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-[#0D9488] transition-all cursor-pointer group flex flex-col justify-between min-h-[132px]"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Clients</span>
-            <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Total Clients</span>
+            <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center group-hover:scale-105 transition-transform">
               <Building2 className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3">
             <div className="text-3xl font-black text-slate-900 font-mono">{kpis.totalClients}</div>
-            <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 mt-1">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 mt-1.5">
               <span className="text-emerald-700 font-bold">{kpis.activeClients} Active</span>
               <span>•</span>
-              <span className="text-slate-500">{kpis.inactiveClients} Inactive</span>
+              <span>{kpis.inactiveClients} Inactive</span>
             </div>
           </div>
         </div>
 
-        {/* Total Workforce */}
         <div
           onClick={() => onNavigateTab('cms-clients')}
-          className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-[#0D9488] transition-all cursor-pointer group flex flex-col justify-between"
+          className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-[#0D9488] transition-all cursor-pointer group flex flex-col justify-between min-h-[132px]"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Employees</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Total Employees</span>
+            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center group-hover:scale-105 transition-transform">
               <Users className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3">
             <div className="text-3xl font-black text-slate-900 font-mono">{kpis.totalEmployees}</div>
-            <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 mt-1">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 mt-1.5">
               <span className="text-emerald-700 font-bold">{kpis.activeEmployees} Active</span>
               <span>•</span>
-              <span className="text-slate-500">{kpis.inactiveEmployees} Inactive</span>
+              <span>{kpis.inactiveEmployees} Inactive</span>
             </div>
           </div>
         </div>
 
-        {/* Active Client Rate */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between min-h-[132px]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Active Clients</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Active Clients</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
               <UserCheck className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3">
             <div className="text-3xl font-black text-slate-900 font-mono">{kpis.activeClients}</div>
-            <div className="text-[11px] font-semibold text-emerald-700 mt-1">
-              {kpis.totalClients > 0 ? Math.round((kpis.activeClients / kpis.totalClients) * 100) : 0}% Active Rate
-            </div>
+            <div className="text-xs font-bold text-emerald-700 mt-1.5">{activeRate}% Active Rate</div>
           </div>
         </div>
 
-        {/* Blocked Personnel */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between min-h-[132px]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Blocked Staff</span>
-            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Blocked Staff</span>
+            <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center">
               <ShieldAlert className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3">
             <div className="text-3xl font-black text-rose-700 font-mono">{kpis.blockedEmployees}</div>
-            <div className="text-[11px] font-semibold text-slate-500 mt-1">
-              Suspended via governance rules
-            </div>
+            <div className="text-xs font-semibold text-slate-600 mt-1.5">Governance Suspended</div>
           </div>
         </div>
       </div>
 
-      {/* Module Subscription Breakdown */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#0D9488]" />
-              <span>Assigned Module Distribution</span>
+      {/* Row 2: Visual Analytics Graphs (Side by Side, Equal Height) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Chart 1: Platform Distribution Graph */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
+              <PieChartIcon className="w-4 h-4 text-[#0D9488]" />
+              <span>CMS &amp; HRM Platform Distribution</span>
             </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Multi-tenant application entitlements provisioned across active client accounts.
-            </p>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200">
+                CMS: {cmsCount}
+              </span>
+              <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200">
+                HRM: {hrmCount}
+              </span>
+            </div>
           </div>
-          <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
-            {kpis.totalClients} Total Organizations
-          </span>
+
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={platformChartData} margin={{ top: 10, right: 16, left: -10, bottom: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#334155', fontWeight: 600 }} />
+                <YAxis tick={{ fontSize: 12, fill: '#334155', fontWeight: 600 }} allowDecimals={false} />
+                <Tooltip
+                  contentStyle={{ borderRadius: '12px', borderColor: '#cbd5e1', fontSize: '13px', fontWeight: 600 }}
+                />
+                <Bar dataKey="value" name="Count" radius={[8, 8, 0, 0]} maxBarSize={48}>
+                  {platformChartData.map((entry, idx) => (
+                    <Cell key={`cell-${idx}`} fill={entry.color} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-          {/* CMS Module */}
-          <div className="p-4 rounded-xl border border-teal-200 bg-teal-50/40 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-teal-900 uppercase tracking-wider">CMS (Client Management)</span>
-              <span className="text-xs font-mono font-bold px-2 py-0.5 bg-teal-100 text-teal-800 rounded-md">
-                {moduleDist.CMS ?? moduleDist.EMS ?? 0} Clients
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed">
-              Client workforce directory, attendance clocking, leave quotas, tasks, and document vault.
-            </p>
+        {/* Chart 2: Top Organizations by Workforce Scale */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-[#0D9488]" />
+              <span>Top Organizations by Workforce</span>
+            </h2>
+            <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+              {kpis.totalEmployees} Total Staff
+            </span>
           </div>
 
-          {/* HRM Module */}
-          <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/40 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-purple-900 uppercase tracking-wider">HRM (Enterprise Suite)</span>
-              <span className="text-xs font-mono font-bold px-2 py-0.5 bg-purple-100 text-purple-800 rounded-md">
-                {moduleDist.HRM} Clients
-              </span>
+          {workforceChartData.length > 0 ? (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={workforceChartData} margin={{ top: 10, right: 16, left: -10, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#334155', fontWeight: 600 }} />
+                  <YAxis tick={{ fontSize: 12, fill: '#334155', fontWeight: 600 }} allowDecimals={false} />
+                  <Tooltip
+                    formatter={(value: any) => [`${value} Staff`, 'Workforce']}
+                    labelFormatter={(_label: any, payload: any) => payload?.[0]?.payload?.fullName || _label}
+                    contentStyle={{ borderRadius: '12px', borderColor: '#cbd5e1', fontSize: '13px', fontWeight: 600 }}
+                  />
+                  <Bar dataKey="staff" name="Staff Count" fill="#0d9488" radius={[8, 8, 0, 0]} maxBarSize={48} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed">
-              Recruitment ATS, automated payroll, salary slips, performance OKRs, and requests.
-            </p>
-          </div>
+          ) : (
+            <div className="h-64 flex items-center justify-center text-sm text-slate-500">
+              No organization workforce data available.
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Main 2-Column Section: Client Directory Summary & Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Row 3: Organizations Table (2/3) & Recently Onboarded + Audit Trail (1/3) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         {/* Left Column (2/3): Client-wise Workforce Summary Table */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
-          <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/60">
-            <div>
-              <h2 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                Organizations & Workforce Scale
-              </h2>
-              <p className="text-[11px] text-slate-500">Top organizations and their provisioned modules.</p>
-            </div>
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col h-full">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+            <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[#0D9488]" />
+              <span>Organizations &amp; Workforce Scale</span>
+            </h2>
             <button
               type="button"
               onClick={() => onNavigateTab('cms-clients')}
-              className="text-xs font-bold text-[#0D9488] hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-sm font-bold text-[#0D9488] hover:underline flex items-center gap-1 cursor-pointer"
             >
               <span>View All Clients</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+          <div className="overflow-x-auto flex-1">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/40 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3 px-4">Client ID</th>
-                  <th className="py-3 px-4">Organization</th>
-                  <th className="py-3 px-4">Industry</th>
-                  <th className="py-3 px-4">Workforce</th>
-                  <th className="py-3 px-4">Modules</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                <tr className="border-b border-slate-200 bg-slate-50/50 text-xs font-extrabold text-slate-600 uppercase tracking-wider">
+                  <th className="py-3.5 px-4">Client ID</th>
+                  <th className="py-3.5 px-4">Organization</th>
+                  <th className="py-3.5 px-4">Industry</th>
+                  <th className="py-3.5 px-4">Workforce</th>
+                  <th className="py-3.5 px-4">Modules</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {clientWiseSummary.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400">
-                      No client organizations found. Onboard your first client above.
+                    <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                      No client organizations found.
                     </td>
                   </tr>
                 ) : (
-                  clientWiseSummary.map((c: any) => (
-                    <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900">{c.clientId}</td>
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{c.companyName}</div>
-                        <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
-                          <span className={`w-1.5 h-1.5 rounded-full ${c.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                          <span>{c.status}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">{c.industry}</td>
-                      <td className="py-3 px-4">
-                        <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md">
-                          {c.employeeCount} staff
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1 flex-wrap">
-                          {Array.from(
-                            new Set(
-                              (c.assignedModules || ['CMS'])
-                                .map((m: string) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
-                                .filter((m: string) => ['CMS', 'HRM'].includes(m))
-                            )
-                          ).map((m: string) => (
+                  clientWiseSummary.map((c: any) => {
+                    const mods: string[] = Array.from(
+                      new Set<string>(
+                        ((c.assignedModules as string[]) || ['CMS'])
+                          .map((m) => (m.toUpperCase() === 'EMS' ? 'CMS' : m.toUpperCase()))
+                          .filter((m) => ['CMS', 'HRM'].includes(m))
+                      )
+                    );
+                    return (
+                      <tr
+                        key={c.id}
+                        onClick={() => onNavigateTab('cms-selected-client', c.id)}
+                        className="interactive-row-hover hover:bg-teal-50/30 transition cursor-pointer"
+                      >
+                        <td className="py-3.5 px-4 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">{c.clientId}</td>
+                        <td className="py-3.5 px-4">
+                          <div className="title-interactive-hover font-bold text-slate-900 text-sm inline-block">{c.companyName}</div>
+                          <div className="text-xs text-slate-600 flex items-center gap-1.5 mt-0.5">
                             <span
-                              key={m}
-                              className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200"
-                            >
-                              {m}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-2">
-                        <button
-                          type="button"
-                          onClick={() => onNavigateTab('cms-selected-client', c.id)}
-                          className="px-2.5 py-1 text-[11px] font-bold bg-[#0D9488]/10 hover:bg-[#0D9488]/20 text-[#0D9488] rounded-lg transition-colors cursor-pointer"
-                        >
-                          Open Profile
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                              className={`w-2 h-2 rounded-full ${c.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'
+                                }`}
+                            />
+                            <span>{c.status}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-xs text-slate-700">{c.industry}</td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="font-mono text-xs font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg">
+                            {c.employeeCount} staff
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {mods.map((m) => (
+                              <span
+                                key={m}
+                                className={`text-xs font-extrabold uppercase px-2 py-0.5 rounded-md border ${m === 'HRM'
+                                  ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                  : 'bg-teal-50 text-teal-800 border-teal-200'
+                                  }`}
+                              >
+                                {m}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => onNavigateTab('cms-selected-client', c.id)}
+                            className="px-3 py-1.5 text-xs font-bold bg-[#0D9488]/10 hover:bg-[#0D9488]/20 text-[#0D9488] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Open Profile
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
         </div>
 
-        {/* Right Column (1/3): Recently Onboarded & Activity Feed */}
-        <div className="space-y-6">
-          {/* Recently Onboarded */}
+        {/* Right Column (1/3): Recently Onboarded & Audit Event Trail */}
+        <div className="flex flex-col gap-5 h-full">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-black uppercase tracking-wider text-slate-900">
+              <h2 className="text-sm font-black uppercase tracking-wider text-slate-900">
                 Recently Onboarded
               </h2>
-              <span className="text-[10px] text-slate-400 font-mono">Last 8</span>
+              <span className="text-xs font-bold text-slate-500 font-mono">Last 5</span>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {recentClients.length === 0 ? (
-                <p className="text-xs text-slate-400 py-3 text-center">No recent onboardings.</p>
+                <p className="text-sm text-slate-500 py-3 text-center">No recent onboardings.</p>
               ) : (
                 recentClients.slice(0, 5).map((rc: any) => (
                   <div
                     key={rc.id}
                     onClick={() => onNavigateTab('cms-selected-client', rc.id)}
-                    className="p-3 rounded-xl border border-slate-100 hover:border-[#0D9488]/40 hover:bg-slate-50 transition-all cursor-pointer flex items-center justify-between"
+                    className="p-3.5 rounded-xl border border-slate-200/80 hover:border-[#0D9488]/50 hover:bg-slate-50 transition-all cursor-pointer flex items-center justify-between"
                   >
                     <div className="min-w-0 pr-2">
-                      <div className="text-xs font-bold text-slate-900 truncate">{rc.companyName}</div>
-                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      <div className="text-sm font-bold text-slate-900 truncate">{rc.companyName}</div>
+                      <div className="text-xs text-slate-600 font-mono mt-0.5 truncate">
                         {rc.clientId} • {rc.contactPerson}
                       </div>
                     </div>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <ArrowUpRight className="w-4 h-4 text-slate-500 shrink-0" />
                   </div>
                 ))
               )}
             </div>
           </div>
 
-          {/* Audit Logs Preview */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
-            <h2 className="text-xs font-black uppercase tracking-wider text-slate-900">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3.5 flex-1 flex flex-col">
+            <h2 className="text-sm font-black uppercase tracking-wider text-slate-900">
               Audit Event Trail
             </h2>
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {recentActivity.length === 0 ? (
-                <p className="text-xs text-slate-400 py-3 text-center">No recent audit logs.</p>
+                <p className="text-sm text-slate-500 py-3 text-center">No recent audit logs.</p>
               ) : (
                 recentActivity.slice(0, 5).map((log: any) => (
-                  <div key={log.id} className="text-xs border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+                  <div key={log.id} className="text-xs border-b border-slate-100 pb-2.5 last:border-0 last:pb-0">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-[10px] text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded">
+                      <span className="font-mono font-bold text-xs text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
                         {log.action}
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-xs text-slate-500 font-mono">
                         {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-600 mt-1 truncate">
+                    <div className="text-xs text-slate-700 mt-1.5 truncate font-medium">
                       {log.entityType} ID: {log.entityId || 'N/A'}
                     </div>
                   </div>

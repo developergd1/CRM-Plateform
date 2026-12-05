@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { GrowthIndiaLogo } from '@/components/brand/GrowthIndiaLogo';
 
@@ -18,6 +18,10 @@ const AdminConsoleShell = dynamic(
   }
 );
 
-export default function GrowthIndiaPage() {
-  return <AdminConsoleShell />;
+export default function GrowthIndiaCatchAllPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminConsoleShell />
+    </Suspense>
+  );
 }
