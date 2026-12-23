@@ -211,11 +211,10 @@ export async function reviewRegularizationRequest(
           checkInTime = new Date(req.requestedCheckIn);
         } else {
           const [h, m] = req.requestedCheckIn.split(':').map(Number);
-          checkInTime = new Date(req.date);
-          checkInTime.setHours(h, m, 0, 0);
+          checkInTime = new Date(`${req.date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+05:30`);
         }
       } else {
-        checkInTime = new Date(`${req.date}T09:30:00.000Z`);
+        checkInTime = new Date(`${req.date}T09:30:00+05:30`);
       }
 
       if (req.requestedCheckOut.includes('T') || req.requestedCheckOut.includes(':')) {
@@ -223,11 +222,10 @@ export async function reviewRegularizationRequest(
           checkOutTime = new Date(req.requestedCheckOut);
         } else {
           const [h, m] = req.requestedCheckOut.split(':').map(Number);
-          checkOutTime = new Date(req.date);
-          checkOutTime.setHours(h, m, 0, 0);
+          checkOutTime = new Date(`${req.date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+05:30`);
         }
       } else {
-        checkOutTime = new Date(`${req.date}T18:30:00.000Z`);
+        checkOutTime = new Date(`${req.date}T18:30:00+05:30`);
       }
 
       if (checkOutTime <= checkInTime) {

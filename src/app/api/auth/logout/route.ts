@@ -1,11 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUser, AUTH_COOKIE_NAME, invalidateSessionUserCache } from '@/lib/auth';
+import { getSessionUser, AUTH_COOKIE_NAME, invalidateSessionUserCache, verifyToken } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { getClientIp } from '@/lib/rate-limit';
+import { sanitizeError } from '@/lib/api-guard';
 
 export async function POST(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
-    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
+    const ip = getClientIp(req);
+    const token = req.cookies.get(AUTH_COOKIE_NAME)?.value;
+
+    if (token) {
+      const decoded = verifyToken(token);
+      if (decoded?.jti) {
+        try {
+          const { prisma } = await import('@/lib/prisma');
+          await prisma.activeUserSession.updateMany({
+            where: { sessionToken: decoded.jti, isValid: true },
+            data: { isValid: false },
+          });
+        } catch (e) {
+          console.warn('Could not revoke ActiveUserSession token on logout:', e);
+        }
+      }
+    }
 
     if (user) {
       try {
@@ -33,11 +51,10 @@ export async function POST(req: NextRequest) {
     }
 
     const response = NextResponse.json({ success: true, message: 'Logged out successfully' });
-    const token = req.cookies.get(AUTH_COOKIE_NAME)?.value;
-    invalidateSessionUserCache(token);
+    invalidateSessionUserCache(token, user?.id);
     response.cookies.delete(AUTH_COOKIE_NAME);
     return response;
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Logout failed' }, { status: 500 });
+    return sanitizeError(error, 'Logout failed');
   }
 }

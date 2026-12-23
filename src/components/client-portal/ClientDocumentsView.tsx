@@ -39,6 +39,8 @@ export const ClientDocumentsView: React.FC<ClientDocumentsViewProps> = ({ employ
   const [docType, setDocType] = useState('PAN_CARD');
   const [docTitle, setDocTitle] = useState('');
   const [fileName, setFileName] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [detailDoc, setDetailDoc] = useState<any | null>(null);
 
   const fetchDocsForEmployee = async (empId: string) => {
     if (!empId) return;
@@ -74,13 +76,31 @@ export const ClientDocumentsView: React.FC<ClientDocumentsViewProps> = ({ employ
 
     setUploading(true);
     try {
+      let contentBase64: string | undefined = undefined;
+      if (selectedFile) {
+        if (selectedFile.size > 2 * 1024 * 1024) {
+          setAlertMsg('Error: File size must be 2 MB or less.');
+          setUploading(false);
+          return;
+        }
+        contentBase64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Failed to read file'));
+          reader.readAsDataURL(selectedFile);
+        });
+      }
+
       const res = await fetch(`/api/employees/${uploadEmpId}/documents`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           documentType: docType,
           title: docTitle,
-          fileName: fileName || `${docType.toLowerCase()}_${Date.now()}.pdf`,
+          fileName: selectedFile?.name || fileName || `${docType.toLowerCase()}_${Date.now()}.pdf`,
+          fileSizeBytes: selectedFile?.size || 0,
+          mimeType: selectedFile?.type || 'application/pdf',
+          contentBase64,
         }),
       });
 
@@ -89,6 +109,7 @@ export const ClientDocumentsView: React.FC<ClientDocumentsViewProps> = ({ employ
         setShowUploadModal(false);
         setDocTitle('');
         setFileName('');
+        setSelectedFile(null);
         if (selectedEmpId === uploadEmpId) {
           fetchDocsForEmployee(uploadEmpId);
         } else {
@@ -270,7 +291,8 @@ export const ClientDocumentsView: React.FC<ClientDocumentsViewProps> = ({ employ
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                     <span className="text-[10px] font-mono">{(doc.fileSizeBytes / 1024).toFixed(1)} KB</span>
                     <button
-                      onClick={() => alert(`Document stored securely at ${doc.fileStoragePath}`)}
+                      type="button"
+                      onClick={() => setDetailDoc(doc)}
                       className="flex items-center gap-1 text-growth-teal hover:underline font-bold text-[11px] cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -346,13 +368,16 @@ export const ClientDocumentsView: React.FC<ClientDocumentsViewProps> = ({ employ
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">File Name (Reference)</label>
+                <label className="block font-bold text-slate-700 mb-1">Upload File (PDF, PNG, JPG up to 2 MB)</label>
                 <input
-                  type="text"
-                  placeholder="e.g. pan_card_verified.pdf"
-                  value={fileName}
-                  onChange={(e) => setFileName(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-1 focus:ring-growth-teal"
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setSelectedFile(f);
+                    if (f) setFileName(f.name);
+                  }}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs"
                 />
               </div>
 
@@ -373,6 +398,38 @@ export const ClientDocumentsView: React.FC<ClientDocumentsViewProps> = ({ employ
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Document Details Modal */}
+      {detailDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 text-slate-900 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-black text-slate-900">{detailDoc.title}</h3>
+              <button
+                type="button"
+                onClick={() => setDetailDoc(null)}
+                className="text-slate-400 hover:text-slate-700 text-xs font-bold px-2 py-1 rounded-lg"
+              >
+                Close
+              </button>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
+              <div className="flex justify-between"><span className="text-slate-500">Document ID:</span><span className="font-mono font-bold">{detailDoc.documentId}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Category:</span><span className="font-bold">{detailDoc.documentType}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Storage Path:</span><span className="font-mono truncate max-w-[240px]">{detailDoc.fileStoragePath}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Verification Status:</span><span className="font-bold">{detailDoc.verificationStatus}</span></div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <a
+                href={`/api/documents/download/${detailDoc.id}?mode=download`}
+                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl"
+              >
+                Download Document
+              </a>
+            </div>
           </div>
         </div>
       )}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma, getClientLookup } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, revokeUserSessions } from '@/lib/auth';
 import { isAdminOrHR } from '@/lib/rbac';
 import { logAuditEvent } from '@/lib/audit';
 import { verifyClientOrganizationAccess } from '@/lib/tenant';
@@ -355,6 +355,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           isSuspended: !isClientActive,
         },
       });
+      if (!isClientActive) {
+        await revokeUserSessions(existing.userId).catch(() => {});
+      }
     }
 
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
@@ -426,6 +429,10 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
         await tx.user.delete({ where: { id: clientUserId } }).catch(() => {});
       }
     });
+
+    if (clientUserId) {
+      await revokeUserSessions(clientUserId).catch(() => {});
+    }
 
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
     await logAuditEvent({

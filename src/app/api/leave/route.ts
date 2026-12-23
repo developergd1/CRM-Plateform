@@ -176,8 +176,53 @@ export async function POST(req: NextRequest) {
     if (!startDate || !endDate || !reason?.trim()) {
       return NextResponse.json({ error: 'Start date, end date, and reason are required' }, { status: 400 });
     }
+    if (startDate > endDate) {
+      return NextResponse.json({ error: 'End date cannot be earlier than start date' }, { status: 400 });
+    }
 
     const parsedDays = Math.max(0.5, parseFloat(String(totalDays)) || 1);
+
+    // Check overlapping pending/approved leave requests for this employee
+    const overlapping = await prisma.leaveRequest.findFirst({
+      where: {
+        employeeId: targetEmp.id,
+        status: { in: ['PENDING', 'APPROVED'] },
+        startDate: { lte: endDate },
+        endDate: { gte: startDate },
+      },
+      select: { id: true, startDate: true, endDate: true, status: true },
+    });
+    if (overlapping) {
+      return NextResponse.json(
+        {
+          error: `An overlapping ${overlapping.status.toLowerCase()} leave request already exists (${overlapping.startDate} to ${overlapping.endDate}).`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Check paid leave balance unless UNPAID / LOP or granted directly by privileged admin
+    const normalizedType = String(leaveType || '').trim().toUpperCase();
+    const isUnpaid = normalizedType.includes('UNPAID') || normalizedType.includes('LOP');
+    if (!isUnpaid && !isPrivileged) {
+      const { getEmployeeLeaveBalances } = await import('@/services/hrm/leave.service');
+      const leaveYear = new Date(`${startDate}T00:00:00`).getFullYear() || new Date().getFullYear();
+      const balances = await getEmployeeLeaveBalances(targetEmp.id, leaveYear);
+      const matchedBal = balances.find((b) => {
+        const code = String(b.leaveType?.code || '').toUpperCase();
+        const name = String(b.leaveType?.name || '').toUpperCase();
+        return code === normalizedType || name === normalizedType || (code && normalizedType.includes(code));
+      });
+      if (matchedBal && parsedDays > (matchedBal.availableDays ?? 0)) {
+        return NextResponse.json(
+          {
+            error: `Insufficient ${matchedBal.leaveType?.name || leaveType} balance. Available: ${matchedBal.availableDays ?? 0} day(s), Requested: ${parsedDays} day(s).`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const finalStatus = (isPrivileged && requestedStatus) ? requestedStatus : (isPrivileged ? 'APPROVED' : 'PENDING');
 
     const leave = await prisma.leaveRequest.create({

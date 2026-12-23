@@ -283,11 +283,11 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                 </p>
               </div>
 
-              {/* Infinite Expiry Notice */}
+              {/* Single-Use 7-Day Expiry Notice */}
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-left flex items-start gap-3">
                 <Lock className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                 <div className="text-xs text-blue-800 leading-relaxed">
-                  <strong>Infinite Validity:</strong> This invitation link has no expiration time limit. It will remain active until you explicitly click <strong>"Revoke / Deactivate Access"</strong> in your team management table.
+                  <strong>Single-Use Security (7 Days):</strong> This encrypted invitation expires in 7 days or immediately once claimed. You can revoke it anytime by clicking <strong>&quot;Revoke / Deactivate Access&quot;</strong> in your team management table.
                 </div>
               </div>
 

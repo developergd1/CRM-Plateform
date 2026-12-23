@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { getTenantContext } from '@/lib/tenant';
+import { requireClientOrAdmin, sanitizeError } from '@/lib/api-guard';
+import { prisma } from '@/lib/prisma';
 import {
   getJobOpenings,
   getJobRequisitions,
@@ -17,12 +19,50 @@ import {
   updateCandidateDetails,
 } from '@/services/hrm/recruitment.service';
 
+async function verifyOpeningOwner(openingId: string, requestedById?: string): Promise<boolean> {
+  if (!requestedById) return true;
+  const opening = await prisma.jobOpening.findUnique({
+    where: { id: openingId },
+    include: { requisition: { select: { requestedById: true } } },
+  });
+  return Boolean(opening?.requisition?.requestedById === requestedById);
+}
+
+async function verifyCandidateOwner(candidateId: string, requestedById?: string): Promise<boolean> {
+  if (!requestedById) return true;
+  const cand = await prisma.candidate.findUnique({
+    where: { id: candidateId },
+    include: { opening: { include: { requisition: { select: { requestedById: true } } } } },
+  });
+  return Boolean(cand?.opening?.requisition?.requestedById === requestedById);
+}
+
+async function verifyInterviewOwner(interviewId: string, requestedById?: string): Promise<boolean> {
+  if (!requestedById) return true;
+  const iv = await prisma.interview.findUnique({
+    where: { id: interviewId },
+    include: { candidate: { include: { opening: { include: { requisition: { select: { requestedById: true } } } } } } },
+  });
+  return Boolean(iv?.candidate?.opening?.requisition?.requestedById === requestedById);
+}
+
+async function verifyOfferOwner(offerId: string, requestedById?: string): Promise<boolean> {
+  if (!requestedById) return true;
+  const offer = await prisma.jobOffer.findUnique({
+    where: { id: offerId },
+    include: { candidate: { include: { opening: { include: { requisition: { select: { requestedById: true } } } } } } },
+  });
+  return Boolean(offer?.candidate?.opening?.requisition?.requestedById === requestedById);
+}
+
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-recruitment');
+    if (forbidden) return forbidden;
 
     const tenantContext = await getTenantContext(req);
     const requestedById = tenantContext?.clientDocId ? user.id : undefined;
@@ -43,8 +83,8 @@ export async function GET(req: NextRequest) {
       candidates,
       requisitions,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to fetch recruitment data');
   }
 }
 
@@ -54,15 +94,24 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-recruitment');
+    if (forbidden) return forbidden;
+
+    const tenantContext = await getTenantContext(req);
+    const requestedById = tenantContext?.clientDocId ? user.id : undefined;
 
     const body = await req.json();
 
     if (body.type === 'CANDIDATE' || body.action === 'CREATE_CANDIDATE') {
-      if (!body.jobOpeningId && !body.jobId) {
+      const openingId = body.jobOpeningId || body.jobId;
+      if (!openingId) {
         return NextResponse.json({ error: 'Missing jobOpeningId' }, { status: 400 });
       }
       if (!body.fullName && !body.name) {
         return NextResponse.json({ error: 'Missing candidate name' }, { status: 400 });
+      }
+      if (!(await verifyOpeningOwner(openingId, requestedById))) {
+        return NextResponse.json({ error: 'Forbidden: Job opening does not belong to your organization' }, { status: 403 });
       }
 
       const candidate = await createCandidate(
@@ -97,6 +146,9 @@ export async function POST(req: NextRequest) {
       if (!body.candidateId || !body.stage) {
         return NextResponse.json({ error: 'Missing candidateId or stage' }, { status: 400 });
       }
+      if (!(await verifyCandidateOwner(body.candidateId, requestedById))) {
+        return NextResponse.json({ error: 'Forbidden: Candidate does not belong to your organization' }, { status: 403 });
+      }
 
       const candidate = await updateCandidateStage(
         body.candidateId,
@@ -116,6 +168,9 @@ export async function POST(req: NextRequest) {
     if (body.type === 'INTERVIEW') {
       if (!body.candidateId || !body.roundName || !body.scheduledTime) {
         return NextResponse.json({ error: 'Missing required interview fields: candidateId, roundName, scheduledTime' }, { status: 400 });
+      }
+      if (!(await verifyCandidateOwner(body.candidateId, requestedById))) {
+        return NextResponse.json({ error: 'Forbidden: Candidate does not belong to your organization' }, { status: 403 });
       }
 
       const interview = await scheduleInterview(
@@ -143,6 +198,9 @@ export async function POST(req: NextRequest) {
       if (!body.interviewId || body.rating === undefined || !body.recommendation) {
         return NextResponse.json({ error: 'Missing evaluation fields: interviewId, rating, recommendation' }, { status: 400 });
       }
+      if (!(await verifyInterviewOwner(body.interviewId, requestedById))) {
+        return NextResponse.json({ error: 'Forbidden: Interview does not belong to your organization' }, { status: 403 });
+      }
 
       const evaluation = await submitInterviewEvaluation(
         {
@@ -166,6 +224,9 @@ export async function POST(req: NextRequest) {
     if (body.type === 'OFFER') {
       if (!body.candidateId || !body.offeredCtc || !body.offeredRole) {
         return NextResponse.json({ error: 'Missing offer fields: candidateId, offeredCtc, offeredRole' }, { status: 400 });
+      }
+      if (!(await verifyCandidateOwner(body.candidateId, requestedById))) {
+        return NextResponse.json({ error: 'Forbidden: Candidate does not belong to your organization' }, { status: 403 });
       }
 
       const offer = await createJobOffer(
@@ -193,6 +254,9 @@ export async function POST(req: NextRequest) {
     if (body.type === 'OFFER_STATUS') {
       if (!body.offerId || !body.status) {
         return NextResponse.json({ error: 'Missing offerId or status' }, { status: 400 });
+      }
+      if (!(await verifyOfferOwner(body.offerId, requestedById))) {
+        return NextResponse.json({ error: 'Forbidden: Offer does not belong to your organization' }, { status: 403 });
       }
 
       const offer = await updateOfferStatus(
@@ -279,6 +343,8 @@ export async function DELETE(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-recruitment');
+    if (forbidden) return forbidden;
 
     const tenantContext = await getTenantContext(req);
     const requestedById = tenantContext?.clientDocId ? user.id : undefined;
@@ -314,6 +380,8 @@ export async function PATCH(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-recruitment');
+    if (forbidden) return forbidden;
 
     const tenantContext = await getTenantContext(req);
     const requestedById = tenantContext?.clientDocId ? user.id : undefined;

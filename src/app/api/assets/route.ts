@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, getEmployeeLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { isAdminOrHR, isManagerOrAbove } from '@/lib/rbac';
+import { isAdmin, isAdminOrHR, isManagerOrAbove, hasAdminPermission } from '@/lib/rbac';
+import { getTenantContext } from '@/lib/tenant';
+import { requireAdminAccess, sanitizeError } from '@/lib/api-guard';
 import { logAuditEvent } from '@/lib/audit';
 
 export async function GET(req: NextRequest) {
@@ -9,10 +11,25 @@ export async function GET(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'employees')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'employees'" }, { status: 403 });
+    }
+
     const where: any = {};
-    if (!isManagerOrAbove(user.role)) {
-      const emp = await prisma.employee.findUnique({ where: { employeeId: user.employeeId } });
-      if (emp) where.assignedEmployeeId = emp.id;
+    if (user.role === 'CLIENT') {
+      const tenantContext = await getTenantContext(req);
+      if (!tenantContext?.clientDocId) {
+        return NextResponse.json({ success: true, assets: [] });
+      }
+      where.assignedEmployee = { clientId: tenantContext.clientDocId };
+    } else if (!isManagerOrAbove(user.role)) {
+      const emp = user.employeeId
+        ? await prisma.employee.findUnique({ where: { employeeId: user.employeeId }, select: { id: true } })
+        : null;
+      if (!emp) {
+        return NextResponse.json({ success: true, assets: [] });
+      }
+      where.assignedEmployeeId = emp.id;
     }
 
     const assets = await prisma.asset.findMany({
@@ -30,17 +47,20 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, assets });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to fetch assets');
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
-    if (!user || !isAdminOrHR(user.role)) {
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!isAdminOrHR(user.role)) {
       return NextResponse.json({ error: 'Permission denied. Only HR and Admin can register assets.' }, { status: 403 });
     }
+    const adminForbidden = requireAdminAccess(user, 'employees');
+    if (adminForbidden) return adminForbidden;
 
     const data = await req.json();
     const { name, assetType = 'LAPTOP', serialNumber, assignedEmployeeId, condition = 'GOOD', notes } = data;

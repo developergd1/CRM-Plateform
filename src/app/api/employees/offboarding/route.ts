@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { isAdminOrHR } from '@/lib/rbac';
+import { requireClientOrAdmin, sanitizeError } from '@/lib/api-guard';
 import { getOffboardings, initiateOffboarding, updateOffboardingClearance } from '@/lib/services/ems-service';
 
 export async function GET(req: NextRequest) {
@@ -8,9 +8,8 @@ export async function GET(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (!isAdminOrHR(user.role) && user.role !== 'CLIENT') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const forbidden = requireClientOrAdmin(user, undefined, 'hrm-lifecycle');
+    if (forbidden) return forbidden;
 
     const { getTenantContext } = await import('@/lib/tenant');
     const tenantContext = await getTenantContext(req);
@@ -30,9 +29,8 @@ export async function POST(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (!isAdminOrHR(user.role) && user.role !== 'CLIENT') {
-      return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
-    }
+    const forbidden = requireClientOrAdmin(user, undefined, 'hrm-lifecycle');
+    if (forbidden) return forbidden;
 
     const body = await req.json();
     const { employeeId, exitType, exitReason, noticeDate, lastWorkingDay, exitNotes } = body;
@@ -59,9 +57,8 @@ export async function POST(req: NextRequest) {
       message: `Offboarding initiated for ${record.employeeName} (${record.employeeDisplayId}).`,
       offboarding: record,
     });
-  } catch (err: any) {
-    console.error('Error initiating offboarding:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    return sanitizeError(err, 'Failed to initiate offboarding');
   }
 }
 
@@ -70,23 +67,53 @@ export async function PATCH(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (!isAdminOrHR(user.role) && user.role !== 'CLIENT') {
-      return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
-    }
+    const forbidden = requireClientOrAdmin(user, undefined, 'hrm-lifecycle');
+    if (forbidden) return forbidden;
 
     const body = await req.json();
-    const { id, ...updates } = body;
+    const { id: rawId, caseId, clearances, ...updates } = body;
+    const id = rawId || caseId;
 
     if (!id) return NextResponse.json({ error: 'Offboarding ID is required' }, { status: 400 });
 
-    const updated = await updateOffboardingClearance(id, updates, user);
+    const normalizedUpdates = { ...updates };
+    if (clearances && typeof clearances === 'object') {
+      if (typeof clearances.clientRelease === 'boolean') {
+        normalizedUpdates.clientReleaseStatus = clearances.clientRelease ? 'CLEARED' : 'PENDING';
+      }
+      if (typeof clearances.managerKT === 'boolean') {
+        normalizedUpdates.managerClearance = clearances.managerKT ? 'CLEARED' : 'PENDING';
+      }
+      if (typeof clearances.tasksHandover === 'boolean') {
+        normalizedUpdates.taskHandoverStatus = clearances.tasksHandover ? 'COMPLETED' : 'PENDING';
+      }
+      if (typeof clearances.assetReturn === 'boolean') {
+        normalizedUpdates.assetReturnStatus = clearances.assetReturn ? 'RETURNED' : 'PENDING';
+      }
+      if (typeof clearances.documentsRelieving === 'boolean') {
+        normalizedUpdates.documentClearance = clearances.documentsRelieving ? 'CLEARED' : 'PENDING';
+      }
+    }
+
+    if (user.role === 'CLIENT') {
+      const { getTenantContext } = await import('@/lib/tenant');
+      const tenantContext = await getTenantContext(req);
+      const clientOffboardings = tenantContext?.clientDocId
+        ? await getOffboardings({ clientId: tenantContext.clientDocId })
+        : [];
+      const belongs = clientOffboardings.some((o) => o.id === id || o.offboardingId === id);
+      if (!belongs) {
+        return NextResponse.json({ error: 'Forbidden: Offboarding record does not belong to your organization.' }, { status: 403 });
+      }
+    }
+
+    const updated = await updateOffboardingClearance(id, normalizedUpdates, user);
     return NextResponse.json({
       success: true,
       message: 'Offboarding clearances updated successfully.',
       offboarding: updated,
     });
-  } catch (err: any) {
-    console.error('Error updating offboarding:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    return sanitizeError(err, 'Failed to update offboarding clearance');
   }
 }

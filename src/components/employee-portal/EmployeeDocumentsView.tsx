@@ -33,6 +33,16 @@ export const EmployeeDocumentsView: React.FC = () => {
   const [docType, setDocType] = useState('PAN_CARD');
   const [docTitle, setDocTitle] = useState('');
   const [fileName, setFileName] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<any | null>(null);
+
+  const readFileAsBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
 
   const fetchDocuments = async () => {
     if (!user?.employeeId) return;
@@ -61,15 +71,26 @@ export const EmployeeDocumentsView: React.FC = () => {
     setUploading(true);
     setAlertMsg(null);
     try {
+      let contentBase64: string | undefined = undefined;
+      if (selectedFile) {
+        if (selectedFile.size > 2 * 1024 * 1024) {
+          setAlertMsg({ type: 'error', text: 'File size exceeds 2 MB limit. Please upload a smaller PDF/image.' });
+          setUploading(false);
+          return;
+        }
+        contentBase64 = await readFileAsBase64(selectedFile);
+      }
+
       const res = await fetch(`/api/employees/${user.employeeId}/documents`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           documentType: docType,
           title: docTitle.trim(),
-          fileName: fileName || `${docType.toLowerCase()}_${Date.now()}.pdf`,
-          fileSizeBytes: 150000 + Math.floor(Math.random() * 50000),
-          mimeType: 'application/pdf',
+          fileName: selectedFile?.name || fileName || `${docType.toLowerCase()}_${Date.now()}.pdf`,
+          fileSizeBytes: selectedFile?.size || 0,
+          mimeType: selectedFile?.type || 'application/pdf',
+          contentBase64,
         }),
       });
 
@@ -79,6 +100,7 @@ export const EmployeeDocumentsView: React.FC = () => {
         setShowUploadModal(false);
         setDocTitle('');
         setFileName('');
+        setSelectedFile(null);
         fetchDocuments();
       } else {
         setAlertMsg({ type: 'error', text: data.error || 'Failed to upload document.' });
@@ -249,20 +271,19 @@ export const EmployeeDocumentsView: React.FC = () => {
                   <div className="pt-2 flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => alert(`Opening secure document stream for ${doc.title}...`)}
-                      className="flex-1 py-1.5 px-3 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 transition-all shadow-xs"
+                      onClick={() => setPreviewDoc(doc)}
+                      className="flex-1 py-1.5 px-3 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5 text-growth-teal" />
                       <span>Preview</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => alert(`Downloading verified copy of ${doc.title}...`)}
+                    <a
+                      href={`/api/documents/download/${doc.id}?mode=download`}
                       className="p-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-slate-900 transition-all shadow-xs"
                       title="Download Document"
                     >
                       <Download className="w-3.5 h-3.5" />
-                    </button>
+                    </a>
                   </div>
                 </div>
               );
@@ -331,7 +352,8 @@ export const EmployeeDocumentsView: React.FC = () => {
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg"
                   onChange={(e) => {
-                    const f = e.target.files?.[0];
+                    const f = e.target.files?.[0] || null;
+                    setSelectedFile(f);
                     if (f) setFileName(f.name);
                   }}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-teal-50 file:text-growth-teal hover:file:bg-teal-100"
@@ -355,6 +377,48 @@ export const EmployeeDocumentsView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Document Preview Drawer/Modal */}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full p-6 text-slate-900 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">{previewDoc.title}</h3>
+                <p className="text-xs text-slate-500 font-mono">{previewDoc.documentId} • {previewDoc.verificationStatus}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
+              <div className="flex justify-between"><span className="text-slate-500">Type:</span><span className="font-bold">{previewDoc.documentType}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Storage Path:</span><span className="font-mono">{previewDoc.fileStoragePath}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">MIME / Size:</span><span className="font-mono">{previewDoc.mimeType || 'application/pdf'} • {Math.round((previewDoc.fileSizeBytes || 0) / 1024)} KB</span></div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <a
+                href={`/api/documents/download/${previewDoc.id}?mode=inline`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl"
+              >
+                Open Stream in New Tab
+              </a>
+              <a
+                href={`/api/documents/download/${previewDoc.id}?mode=download`}
+                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl"
+              >
+                Download Verified File
+              </a>
+            </div>
           </div>
         </div>
       )}

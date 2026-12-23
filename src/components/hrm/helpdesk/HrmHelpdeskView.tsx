@@ -45,6 +45,14 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
   const [selectedTicket, setSelectedTicket] = useState<HrmTicket | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [showReqModal, setShowReqModal] = useState(false);
+  const [rejectModalReqId, setRejectModalReqId] = useState<string | null>(null);
+  const [rejectReasonInput, setRejectReasonInput] = useState('');
+  const [helpdeskToast, setHelpdeskToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setHelpdeskToast({ text, type });
+    setTimeout(() => setHelpdeskToast(null), 3500);
+  };
 
   // Formal HR Requests state (loaded from real tenant-scoped API)
   const [hrRequests, setHrRequests] = useState<HrFormalRequest[]>([]);
@@ -142,27 +150,23 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
         setShowReqModal(false);
         setReqSubject('');
         setReqDescription('');
+        showToast('HR request submitted successfully.');
         await fetchTickets();
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Failed to submit HR request.');
+        showToast(err.error || 'Failed to submit HR request.', 'error');
       }
     } catch (err) {
       console.error(err);
+      showToast('Network error submitting HR request.', 'error');
     }
   };
 
-  const handleUpdateRequestStatus = async (reqId: string, newStatus: HrFormalRequest['status']) => {
-    let rejectionReason: string | undefined = undefined;
-    if (newStatus === 'REJECTED') {
-      const reason = prompt('Please enter mandatory reason for rejecting this HR request:');
-      if (!reason || reason.trim() === '') {
-        alert('Rejection reason is required.');
-        return;
-      }
-      rejectionReason = reason.trim();
-    }
-
+  const executeUpdateRequestStatus = async (
+    reqId: string,
+    newStatus: HrFormalRequest['status'],
+    rejectionReason?: string
+  ) => {
     try {
       const res = await fetch('/api/hrm/requests', {
         method: 'POST',
@@ -175,11 +179,25 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
         }),
       });
       if (res.ok) {
+        showToast(`Request updated to ${newStatus}.`);
         await fetchTickets();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Failed to update HR request status.', 'error');
       }
     } catch (err) {
       console.error(err);
+      showToast('Network error updating request.', 'error');
     }
+  };
+
+  const handleUpdateRequestStatus = async (reqId: string, newStatus: HrFormalRequest['status']) => {
+    if (newStatus === 'REJECTED') {
+      setRejectModalReqId(reqId);
+      setRejectReasonInput('');
+      return;
+    }
+    await executeUpdateRequestStatus(reqId, newStatus);
   };
 
   const handleCreateTicket = async (e: React.FormEvent) => {
@@ -658,6 +676,75 @@ export const HrmHelpdeskView: React.FC<HrmHelpdeskViewProps> = ({ currentTenant 
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {rejectModalReqId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-black text-slate-900">Reject HR Request</h3>
+              <button
+                type="button"
+                onClick={() => setRejectModalReqId(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!rejectReasonInput.trim()) {
+                  showToast('Rejection reason is required.', 'error');
+                  return;
+                }
+                const targetId = rejectModalReqId;
+                const reason = rejectReasonInput.trim();
+                setRejectModalReqId(null);
+                await executeUpdateRequestStatus(targetId, 'REJECTED', reason);
+              }}
+              className="space-y-4 text-xs"
+            >
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Mandatory Rejection Reason *</label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Provide clear justification for rejecting this HR request..."
+                  value={rejectReasonInput}
+                  onChange={(e) => setRejectReasonInput(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-hidden focus:border-rose-500"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setRejectModalReqId(null)}
+                  className="px-3 py-2 font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs"
+                >
+                  Confirm Rejection
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {helpdeskToast && (
+        <div
+          className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2 ${
+            helpdeskToast.type === 'success'
+              ? 'bg-emerald-600 text-white border-emerald-500'
+              : 'bg-rose-600 text-white border-rose-500'
+          }`}
+        >
+          <span>{helpdeskToast.text}</span>
         </div>
       )}
     </div>

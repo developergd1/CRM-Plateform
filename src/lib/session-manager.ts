@@ -194,11 +194,24 @@ export async function processHeartbeat(
     }
   } catch (e) {}
 
-  const rawActiveDelta = Math.max(0, payload.activeDeltaSeconds ?? payload.deltaActiveSeconds ?? 0);
-  const activeDelta = Math.min(rawActiveDelta, 14400); // Allow legitimate background work on other tabs/slides
+  const rawActiveDelta = Math.max(0, Number(payload.activeDeltaSeconds ?? payload.deltaActiveSeconds ?? 0) || 0);
+  const rawIdleDelta = Math.max(0, Number(payload.idleDeltaSeconds ?? payload.deltaIdleSeconds ?? 0) || 0);
 
-  const rawIdleDelta = Math.max(0, payload.idleDeltaSeconds ?? payload.deltaIdleSeconds ?? 0);
-  const idleDelta = Math.min(rawIdleDelta, 14400);
+  // Clamp reported deltas strictly to actual elapsed server wall-clock time since last heartbeat
+  const lastHbTime = meta.lastHeartbeatAt
+    ? new Date(meta.lastHeartbeatAt).getTime()
+    : session?.loginTimestamp
+    ? new Date(session.loginTimestamp).getTime()
+    : now.getTime() - 60000;
+  const elapsedWallSeconds = Math.max(0, Math.floor((now.getTime() - lastHbTime) / 1000));
+  const maxAllowedDelta = Math.min(3600, elapsedWallSeconds + 10);
+
+  let activeDelta = Math.min(rawActiveDelta, maxAllowedDelta);
+  let idleDelta = Math.min(rawIdleDelta, Math.max(0, maxAllowedDelta - activeDelta));
+  if (!isCheckedIn) {
+    activeDelta = 0;
+    idleDelta = 0;
+  }
 
   const prevActive = meta.activeSeconds || session?.activeSeconds || 0;
   const prevIdle = meta.idleSeconds || 0;

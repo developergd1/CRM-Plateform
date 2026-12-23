@@ -16,24 +16,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Require active authenticated Admin session to simulate role switching
+    // 2. Require active non-delegated SUPER_ADMIN session to simulate demo switching
     const currentUser = await getSessionUser(req);
-    if (!currentUser || !isAdmin(currentUser.role)) {
+    if (!currentUser || currentUser.role !== 'SUPER_ADMIN' || currentUser.isDelegated) {
       return NextResponse.json(
-        { error: 'Security Restriction: Only active Platform Administrators can test persona switching.' },
+        { error: 'Security Restriction: Only non-delegated Super Administrators can test persona switching.' },
         { status: 403 }
       );
     }
 
     const body = await req.json().catch(() => ({}));
     const role = body.role || body.roleCode;
-    const directEmail = body.email;
 
     let targetEmail = 'admin@growthindia.in';
 
-    if (directEmail && typeof directEmail === 'string' && directEmail.includes('@')) {
-      targetEmail = directEmail.toLowerCase().trim();
-    } else if (role === 'SUPER_ADMIN' || role === 'super-admin') {
+    if (role === 'SUPER_ADMIN' || role === 'super-admin') {
       targetEmail = 'admin@growthindia.in';
     } else if (role === 'ADMIN_HR' || role === 'admin-hr') {
       targetEmail = 'neha.gupta@growthindia.in';
@@ -43,6 +40,8 @@ export async function POST(req: NextRequest) {
       targetEmail = 'priya.patel@growthindia.in';
     } else if (role === 'BLOCKED_DEMO' || role === 'blocked-employee' || role === 'ROHAN') {
       targetEmail = 'rohan.mehta@growthindia.in';
+    } else {
+      return NextResponse.json({ error: 'Invalid demo persona role' }, { status: 400 });
     }
 
     const user = await prisma.user.findUnique({
@@ -88,11 +87,11 @@ export async function POST(req: NextRequest) {
     });
 
     await logAuditEvent({
-      actorUserId: user.id,
-      actorEmployeeId: user.employeeProfile?.employeeId || 'ADMIN',
+      actorUserId: currentUser.id,
+      actorEmployeeId: currentUser.employeeId || 'ADMIN',
       action: 'DEMO_ROLE_SWITCH',
       entityType: 'AUTH',
-      newData: { switchedTo: role || targetEmail, email: user.email },
+      newData: { switchedTo: role || targetEmail, targetUserId: user.id },
       status: 'SUCCESS',
     });
 

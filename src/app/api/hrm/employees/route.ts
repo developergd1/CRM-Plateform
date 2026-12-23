@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma, isValidObjectId } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
+import { requireClientOrAdmin, sanitizeError } from '@/lib/api-guard';
 import { generateEmployeeId } from '@/lib/id-generator';
 import { logAuditEvent } from '@/lib/audit';
 import { canAddEmployee } from '@/lib/services/subscription-service';
@@ -14,18 +16,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { checkModuleAccess, getTenantContext } = await import('@/lib/tenant');
+    const { getTenantContext } = await import('@/lib/tenant');
     const { resolveClientObjectId } = await import('@/lib/prisma');
-    const moduleForbidden = checkModuleAccess(user, 'HRM');
-    if (moduleForbidden) return moduleForbidden;
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-employees');
+    if (forbidden) return forbidden;
 
     const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
     const tenantParam = searchParams.get('tenantId');
 
     let clientDocId = tenantContext?.clientDocId || null;
-    if (!clientDocId && tenantParam && tenantParam !== 'ten-growth-india' && !tenantParam.startsWith('ten-')) {
+    if (tenantContext?.isAdmin && !clientDocId && tenantParam && tenantParam !== 'ten-growth-india' && !tenantParam.startsWith('ten-')) {
       clientDocId = await resolveClientObjectId(tenantParam);
+    }
+    if (!tenantContext?.isAdmin && !clientDocId) {
+      return NextResponse.json({ error: 'Forbidden: Tenant context missing' }, { status: 403 });
     }
 
     const whereClause: any = {
@@ -79,25 +84,14 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Never leak mock employees to client tenant
-    if (clientDocId) {
-      return NextResponse.json({
-        success: true,
-        employees: [],
-        total: 0,
-      });
-    }
-
-    // Fallback to in-memory store for newly seeded tenant data
-    const employees = hrmStore.employees.filter((e) => e.tenantId === 'ten-growth-india');
-
+    // Always return empty array when no DB records match instead of leaked/mock fixtures
     return NextResponse.json({
       success: true,
-      employees,
-      total: employees.length,
+      employees: [],
+      total: 0,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to fetch employees');
   }
 }
 
@@ -108,10 +102,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { checkModuleAccess, getTenantContext } = await import('@/lib/tenant');
+    const { getTenantContext } = await import('@/lib/tenant');
     const { resolveClientObjectId } = await import('@/lib/prisma');
-    const moduleForbidden = checkModuleAccess(user, 'HRM');
-    if (moduleForbidden) return moduleForbidden;
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-employees');
+    if (forbidden) return forbidden;
 
     const tenantContext = await getTenantContext(req);
     const body = await req.json();
@@ -124,11 +118,15 @@ export async function POST(req: NextRequest) {
     const employeeId = await generateEmployeeId();
 
     let clientId: string | null = tenantContext?.clientDocId || null;
-    if (!clientId && body.tenantId && body.tenantId !== 'ten-growth-india' && !body.tenantId.startsWith('ten-')) {
-      clientId = await resolveClientObjectId(body.tenantId);
-    }
-    if (!clientId && body.clientId) {
-      clientId = await resolveClientObjectId(body.clientId);
+    if (tenantContext?.isAdmin) {
+      if (!clientId && body.tenantId && body.tenantId !== 'ten-growth-india' && !body.tenantId.startsWith('ten-')) {
+        clientId = await resolveClientObjectId(body.tenantId);
+      }
+      if (!clientId && body.clientId) {
+        clientId = await resolveClientObjectId(body.clientId);
+      }
+    } else if (!clientId) {
+      return NextResponse.json({ error: 'Forbidden: Client tenant context required' }, { status: 403 });
     }
 
     // Enforce subscription plan limits for client organizations (Section 23 & 24)
@@ -181,8 +179,8 @@ export async function POST(req: NextRequest) {
       empRole = await prisma.role.findFirst();
     }
 
-    // Create User account with temporary password
-    const tempPassword = 'User@123';
+    // Create User account with cryptographically strong temporary password
+    const tempPassword = `${crypto.randomBytes(12).toString('base64url')}!A1`;
     const passwordHash = await bcrypt.hash(tempPassword, 10);
 
     const newUser = await prisma.user.create({
@@ -253,8 +251,7 @@ export async function POST(req: NextRequest) {
       employee: returnHrmEmp,
       message: `Employee ${employeeId} onboarded successfully with synchronized EMS/HRM master record`,
     });
-  } catch (error: any) {
-    console.error('HRM Employee create error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to onboard employee');
   }
 }

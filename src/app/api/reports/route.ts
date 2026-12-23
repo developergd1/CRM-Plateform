@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { isManagerOrAbove } from '@/lib/rbac';
+import { isAdmin, isManagerOrAbove, hasAdminPermission } from '@/lib/rbac';
+import { sanitizeError } from '@/lib/api-guard';
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
-    if (!user || !isManagerOrAbove(user.role)) {
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!isManagerOrAbove(user.role)) {
       return NextResponse.json({ error: 'Permission denied. Reports accessible to Managers and Admins only.' }, { status: 403 });
+    }
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'reports')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'reports'" }, { status: 403 });
     }
 
     const searchParams = req.nextUrl.searchParams;

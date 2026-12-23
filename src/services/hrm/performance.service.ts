@@ -387,7 +387,8 @@ export async function approveAppraisalDecision(
   // 1. Bridge Bonus -> Controlled Payroll Adjustment
   if (appraisal.decisionType === 'BONUS' && appraisal.bonusAmount && appraisal.bonusAmount > 0) {
     const effDate = new Date(appraisal.effectiveDate);
-    const targetPeriodCode = await generatePayrollPeriodCode(effDate.getFullYear(), effDate.getMonth() + 1);
+    const effectiveClientId = appraisal.clientId || appraisal.employee?.clientId || null;
+    const targetPeriodCode = await generatePayrollPeriodCode(effDate.getFullYear(), effDate.getMonth() + 1, effectiveClientId);
 
     const adjustment = await prisma.payrollAdjustment.create({
       data: {

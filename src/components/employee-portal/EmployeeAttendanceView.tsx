@@ -76,8 +76,8 @@ export const EmployeeAttendanceView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           date: corrDate,
-          proposedCheckInTime: corrInTime ? `${corrDate}T${corrInTime}:00` : undefined,
-          proposedCheckOutTime: corrOutTime ? `${corrDate}T${corrOutTime}:00` : undefined,
+          requestedCheckIn: corrInTime ? `${corrDate}T${corrInTime}:00+05:30` : undefined,
+          requestedCheckOut: corrOutTime ? `${corrDate}T${corrOutTime}:00+05:30` : undefined,
           reason: corrReason.trim(),
         }),
       });

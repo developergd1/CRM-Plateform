@@ -75,28 +75,11 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Never leak mock attendance to client tenant
-    if (clientDocId) {
-      return NextResponse.json({
-        success: true,
-        attendance: [],
-        stats: { totalPresent: 0, totalLate: 0, totalOnLeave: 0, totalAbsent: 0, avgWorkingHours: 0 },
-      });
-    }
-
-    const attendance = hrmStore.attendance.filter((a) => a.tenantId === 'ten-growth-india');
-    const stats = {
-      totalPresent: attendance.filter((a) => a.status === 'PRESENT').length,
-      totalLate: attendance.filter((a) => a.status === 'LATE').length,
-      totalOnLeave: attendance.filter((a) => a.status === 'ON_LEAVE').length,
-      totalAbsent: attendance.filter((a) => a.status === 'ABSENT').length,
-      avgWorkingHours: 9.0,
-    };
-
+    // Return authentic empty state when no database attendance records match
     return NextResponse.json({
       success: true,
-      attendance,
-      stats,
+      attendance: [],
+      stats: { totalPresent: 0, totalLate: 0, totalOnLeave: 0, totalAbsent: 0, avgWorkingHours: 0 },
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -146,84 +129,128 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     const action = body.action || (body.checkOutTime ? 'CHECK_OUT' : 'CHECK_IN');
 
+    const { getEffectiveWorkPolicy } = await import('@/lib/work-policy');
+    const { calculateAttendanceMetrics } = await import('@/lib/attendance-calculator');
+    const basePolicy = await getEffectiveWorkPolicy({
+      employeeId: employee.id,
+      clientId: employee.clientId || undefined,
+    });
+    const workPolicy = {
+      ...basePolicy,
+      ...(employee.shiftStartTime ? { shiftStartTime: employee.shiftStartTime } : {}),
+      ...(employee.shiftEndTime ? { shiftEndTime: employee.shiftEndTime } : {}),
+    };
+
     // Check existing attendance record in DB
-    let attendanceRecord = await prisma.attendance.findUnique({
+    const attendanceRecord = await prisma.attendance.findUnique({
       where: {
         employeeId_date: {
           employeeId: employee.id,
           date: dateStr,
         },
       },
+      include: { breaks: true },
     });
 
     if (action === 'CHECK_OUT') {
-      const checkIn = attendanceRecord?.checkInTime || new Date(now.getTime() - 8 * 3600 * 1000);
+      const checkIn = body.checkInTime
+        ? new Date(body.checkInTime)
+        : (attendanceRecord?.checkInTime || new Date(now.getTime() - 8 * 3600 * 1000));
       const checkOut = body.checkOutTime ? new Date(body.checkOutTime) : now;
-      const totalMinutes = Math.max(0, Math.floor((checkOut.getTime() - checkIn.getTime()) / (1000 * 60)));
-      const overtimeMinutes = Math.max(0, totalMinutes - 480);
+      const metrics = calculateAttendanceMetrics({
+        attendance: {
+          checkInTime: checkIn,
+          checkOutTime: checkOut,
+          breaks: attendanceRecord?.breaks || [],
+          status: body.status || attendanceRecord?.status || 'PRESENT',
+        },
+        policy: workPolicy,
+      });
 
-      attendanceRecord = await prisma.attendance.upsert({
+      const savedRecord = await prisma.attendance.upsert({
         where: { employeeId_date: { employeeId: employee.id, date: dateStr } },
         create: {
           employeeId: employee.id,
           date: dateStr,
           checkInTime: checkIn,
           checkOutTime: checkOut,
-          status: body.status || 'PRESENT',
-          totalWorkMinutes: totalMinutes,
-          overtimeMinutes: body.overtimeMinutes ?? overtimeMinutes,
+          status: body.status || metrics.status,
+          isLate: metrics.isLate,
+          totalWorkMinutes: metrics.netWorkMinutes,
+          overtimeMinutes: body.overtimeMinutes ?? metrics.overtimeMinutes,
           remarks: body.remarks,
         },
         update: {
+          checkInTime: checkIn,
           checkOutTime: checkOut,
-          totalWorkMinutes: totalMinutes,
-          overtimeMinutes: body.overtimeMinutes ?? overtimeMinutes,
-          status: body.status || attendanceRecord?.status || 'PRESENT',
+          isLate: metrics.isLate,
+          totalWorkMinutes: metrics.netWorkMinutes,
+          overtimeMinutes: body.overtimeMinutes ?? metrics.overtimeMinutes,
+          status: body.status || attendanceRecord?.status || metrics.status,
           remarks: body.remarks || attendanceRecord?.remarks,
         },
+        include: { breaks: true },
       });
 
       return NextResponse.json({
         success: true,
         message: 'Checked out successfully and persisted to database',
-        attendance: attendanceRecord,
+        attendance: savedRecord,
       });
     }
 
-    // Direct Status Update / Check In (PRESENT, ABSENT, HALF_DAY, LATE, etc.)
+    // Direct Status Update / Check In (PRESENT, ABSENT, HALF_DAY, LATE, WFH, etc.)
     const checkIn = body.checkInTime ? new Date(body.checkInTime) : now;
-    const isLate = checkIn.getHours() > 9 || (checkIn.getHours() === 9 && checkIn.getMinutes() > 45);
-    const status = body.status || (isLate ? 'LATE' : 'PRESENT');
-    const workMinutes = body.totalWorkMinutes ?? (status === 'PRESENT' || status === 'LATE' ? 480 : (status === 'HALF_DAY' ? 240 : 0));
+    const checkOut = body.checkOutTime ? new Date(body.checkOutTime) : (attendanceRecord?.checkOutTime || null);
+    const metrics = calculateAttendanceMetrics({
+      attendance: {
+        checkInTime: body.status === 'ABSENT' ? null : checkIn,
+        checkOutTime: body.status === 'ABSENT' ? null : checkOut,
+        breaks: attendanceRecord?.breaks || [],
+        status: body.status || 'PRESENT',
+      },
+      policy: workPolicy,
+    });
+    const status = body.status || metrics.status;
+    const workMinutes =
+      body.totalWorkMinutes ??
+      (checkOut && metrics.netWorkMinutes > 0
+        ? metrics.netWorkMinutes
+        : status === 'PRESENT' || status === 'LATE' || status === 'WFH'
+        ? 480
+        : status === 'HALF_DAY'
+        ? 240
+        : 0);
 
-    attendanceRecord = await prisma.attendance.upsert({
+    const savedRecord = await prisma.attendance.upsert({
       where: { employeeId_date: { employeeId: employee.id, date: dateStr } },
       create: {
         employeeId: employee.id,
         date: dateStr,
         checkInTime: status === 'ABSENT' ? null : checkIn,
-        checkOutTime: body.checkOutTime ? new Date(body.checkOutTime) : null,
+        checkOutTime: checkOut,
         status,
-        isLate,
+        isLate: status === 'ABSENT' ? false : metrics.isLate,
         totalWorkMinutes: workMinutes,
-        overtimeMinutes: body.overtimeMinutes ?? 0,
+        overtimeMinutes: body.overtimeMinutes ?? metrics.overtimeMinutes,
         remarks: body.remarks,
       },
       update: {
         checkInTime: status === 'ABSENT' ? null : checkIn,
-        checkOutTime: body.checkOutTime ? new Date(body.checkOutTime) : attendanceRecord?.checkOutTime,
+        checkOutTime: checkOut,
         status,
-        isLate,
+        isLate: status === 'ABSENT' ? false : metrics.isLate,
         totalWorkMinutes: workMinutes,
-        overtimeMinutes: body.overtimeMinutes ?? attendanceRecord?.overtimeMinutes ?? 0,
+        overtimeMinutes: body.overtimeMinutes ?? attendanceRecord?.overtimeMinutes ?? metrics.overtimeMinutes,
         remarks: body.remarks || attendanceRecord?.remarks,
       },
+      include: { breaks: true },
     });
 
     return NextResponse.json({
       success: true,
       message: `Attendance recorded (${status}) successfully in database`,
-      attendance: attendanceRecord,
+      attendance: savedRecord,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

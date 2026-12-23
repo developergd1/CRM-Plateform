@@ -75,7 +75,37 @@ export const OffboardingView: React.FC = () => {
       const res = await fetch('/api/employees/offboarding');
       if (res.ok) {
         const data = await res.json();
-        setCases(data.cases || []);
+        const rawList = data.cases || data.offboardings || [];
+        const mapped: OffboardingCase[] = rawList.map((o: any) =>
+          o.clearances
+            ? o
+            : {
+                id: o.id,
+                employeeId: o.employeeDisplayId || o.employeeId,
+                fullName: o.employeeName || o.fullName || 'Employee',
+                clientName: o.clientName || 'Internal',
+                department: o.department || 'Operations',
+                designation: o.designation || '',
+                noticeStartDate: o.noticeDate || o.noticeStartDate || '',
+                lastWorkingDay: o.lastWorkingDay || '',
+                status:
+                  o.stage === 'EXITED' || o.stage === 'ARCHIVED'
+                    ? 'COMPLETED'
+                    : o.stage === 'FINAL_REVIEW'
+                    ? 'CLEARED'
+                    : 'IN_PROGRESS',
+                fnfStatus: o.fnfStatus || 'PENDING',
+                clearances: {
+                  clientRelease: o.clientReleaseStatus === 'CLEARED' || o.clientReleaseStatus === 'NOT_APPLICABLE',
+                  managerKT: o.managerClearance === 'CLEARED',
+                  tasksHandover: o.taskHandoverStatus === 'COMPLETED',
+                  assetReturn: o.assetReturnStatus === 'RETURNED' || o.assetReturnStatus === 'WAIVED',
+                  documentsRelieving: o.documentClearance === 'CLEARED',
+                },
+                exitInterviewCompleted: Boolean(o.exitInterviewCompleted),
+              }
+        );
+        setCases(mapped);
       }
     } catch (err) {
       console.error('Failed to load offboarding cases', err);
@@ -103,7 +133,7 @@ export const OffboardingView: React.FC = () => {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          caseId: selectedCase.id,
+          id: selectedCase.id,
           clearances: updatedClearances,
         }),
       });
@@ -130,11 +160,12 @@ export const OffboardingView: React.FC = () => {
 
     try {
       const res = await fetch('/api/employees/offboarding', {
-        method: 'POST',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          caseId: selectedCase.id,
+          id: selectedCase.id,
           exitInterview: interviewForm,
+          exitInterviewCompleted: true,
         }),
       });
 

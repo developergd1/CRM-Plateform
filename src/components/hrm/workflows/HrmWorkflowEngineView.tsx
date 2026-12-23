@@ -37,12 +37,8 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
   const [step2Role, setStep2Role] = useState('HR');
   const [actionDetails, setActionDetails] = useState('Update employee record and deduct quota');
 
-  // Custom Fields state
-  const [customFields, setCustomFields] = useState([
-    { id: 'cf-1', entity: 'EMPLOYEE', label: 'Emergency Blood Group', type: 'SELECT', required: true },
-    { id: 'cf-2', entity: 'EMPLOYEE', label: 'LinkedIn Profile URL', type: 'TEXT', required: false },
-    { id: 'cf-3', entity: 'CANDIDATE', label: 'Expected Notice Period (Days)', type: 'NUMBER', required: true },
-  ]);
+  // Custom Fields state (persisted via /api/hrm/workflows)
+  const [customFields, setCustomFields] = useState<Array<{ id: string; entity: string; label: string; type: string; required: boolean }>>([]);
   const [newFieldLabel, setNewFieldLabel] = useState('');
   const [newFieldEntity, setNewFieldEntity] = useState('EMPLOYEE');
   const [newFieldType, setNewFieldType] = useState('TEXT');
@@ -54,6 +50,9 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
       if (res.ok) {
         const data = await res.json();
         setWorkflows(data.workflows || []);
+        if (Array.isArray(data.customFields)) {
+          setCustomFields(data.customFields);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -123,20 +122,31 @@ export const HrmWorkflowEngineView: React.FC<HrmWorkflowEngineViewProps> = ({ cu
     }
   };
 
-  const handleAddCustomField = (e: React.FormEvent) => {
+  const handleAddCustomField = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFieldLabel) return;
-    setCustomFields([
-      ...customFields,
-      {
-        id: `cf-${Date.now()}`,
-        entity: newFieldEntity,
-        label: newFieldLabel,
-        type: newFieldType,
-        required: false,
-      },
-    ]);
-    setNewFieldLabel('');
+    if (!newFieldLabel.trim()) return;
+    try {
+      const res = await fetch('/api/hrm/workflows', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantId: currentTenant.id,
+          action: 'ADD_CUSTOM_FIELD',
+          entity: newFieldEntity,
+          label: newFieldLabel.trim(),
+          type: newFieldType,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.field) {
+          setCustomFields((prev) => [...prev, data.field]);
+        }
+        setNewFieldLabel('');
+      }
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   return (

@@ -87,7 +87,9 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { employeeId, toStage, reason, remarks, effectiveDate } = body;
+    const employeeId = body.employeeId;
+    const toStage = body.toStage || body.stage;
+    const { reason, remarks, effectiveDate } = body;
 
     if (!employeeId || !toStage || !reason) {
       return NextResponse.json({ error: 'Employee ID, target stage, and business reason are required.' }, { status: 400 });

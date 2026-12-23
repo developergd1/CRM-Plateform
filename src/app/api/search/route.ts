@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { buildTenantWhereClause } from '@/lib/tenant';
+import { isAdmin, hasAdminPermission } from '@/lib/rbac';
+import { sanitizeError } from '@/lib/api-guard';
 
 export async function GET(req: NextRequest) {
   try {
@@ -25,14 +27,16 @@ export async function GET(req: NextRequest) {
     }
 
     const tenantWhere = await buildTenantWhereClause(user);
+    const canSearchAllClients = isAdmin(user.role) && hasAdminPermission(user, 'clients');
+    const canSearchOwnClient = user.role === 'CLIENT';
 
     // Run parallel queries across models
     const [clients, employees, tasks] = await Promise.all([
-      // Clients
-      user.role === 'CLIENT'
+      // Clients: never expose global client directory to EMPLOYEE or unauthorized delegated admin
+      canSearchOwnClient
         ? prisma.client.findMany({
             where: {
-              ...tenantWhere,
+              id: (tenantWhere as any).clientId || '000000000000000000000000',
               OR: [
                 { companyName: { contains: q, mode: 'insensitive' } },
                 { clientId: { contains: q, mode: 'insensitive' } },
@@ -50,7 +54,8 @@ export async function GET(req: NextRequest) {
               status: true,
             },
           })
-        : prisma.client.findMany({
+        : canSearchAllClients
+        ? prisma.client.findMany({
             where: {
               OR: [
                 { companyName: { contains: q, mode: 'insensitive' } },
@@ -69,35 +74,38 @@ export async function GET(req: NextRequest) {
               mobile: true,
               status: true,
             },
-          }),
+          })
+        : Promise.resolve([]),
 
       // Employees
-      prisma.employee.findMany({
-        where: {
-          ...tenantWhere,
-          status: { not: 'BLOCKED' },
-          OR: [
-            { fullName: { contains: q, mode: 'insensitive' } },
-            { employeeId: { contains: q, mode: 'insensitive' } },
-            { phone: { contains: q, mode: 'insensitive' } },
-            { designation: { contains: q, mode: 'insensitive' } },
-          ],
-        },
-        take: 5,
-        select: {
-          id: true,
-          employeeId: true,
-          fullName: true,
-          designation: true,
-          phone: true,
-          status: true,
-          client: {
-            select: {
-              companyName: true,
+      user.role === 'EMPLOYEE' && !(isAdmin(user.role))
+        ? Promise.resolve([])
+        : prisma.employee.findMany({
+            where: {
+              ...tenantWhere,
+              status: { not: 'BLOCKED' },
+              OR: [
+                { fullName: { contains: q, mode: 'insensitive' } },
+                { employeeId: { contains: q, mode: 'insensitive' } },
+                { phone: { contains: q, mode: 'insensitive' } },
+                { designation: { contains: q, mode: 'insensitive' } },
+              ],
             },
-          },
-        },
-      }),
+            take: 5,
+            select: {
+              id: true,
+              employeeId: true,
+              fullName: true,
+              designation: true,
+              phone: true,
+              status: true,
+              client: {
+                select: {
+                  companyName: true,
+                },
+              },
+            },
+          }),
 
       // Tasks
       prisma.task.findMany({

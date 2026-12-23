@@ -1,10 +1,18 @@
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
 import { prisma, isValidObjectId } from './prisma';
 import { AuthUser } from '@/types';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'growth-india-secret-2026';
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 16) {
+    throw new Error('CRITICAL SECURITY CONFIG: JWT_SECRET environment variable must be set (min 16 chars).');
+  }
+  return secret;
+}
+
 export const AUTH_COOKIE_NAME = 'growth_session_token';
 
 export interface TokenPayload {
@@ -12,28 +20,53 @@ export interface TokenPayload {
   email: string;
   role: string;
   employeeId: string;
+  jti?: string;
 }
 
 export function createToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+  const tokenPayload: TokenPayload = {
+    ...payload,
+    jti: payload.jti || crypto.randomUUID(),
+  };
+  return jwt.sign(tokenPayload, getJwtSecret(), { expiresIn: '7d' });
 }
 
 export function verifyToken(token: string): TokenPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as TokenPayload;
+    return jwt.verify(token, getJwtSecret()) as TokenPayload;
   } catch (err) {
     return null;
   }
 }
 
 const sessionUserCache = new Map<string, { user: AuthUser; expiresAt: number }>();
-const SESSION_CACHE_TTL_MS = 10_000; // 10 seconds cache for rapid consecutive requests
+const SESSION_CACHE_TTL_MS = 5_000;
 
-export function invalidateSessionUserCache(token?: string) {
+export function invalidateSessionUserCache(token?: string, userId?: string) {
   if (token) {
     sessionUserCache.delete(token);
-  } else {
+  }
+  if (userId) {
+    for (const [k, v] of sessionUserCache.entries()) {
+      if (v.user?.id === userId) {
+        sessionUserCache.delete(k);
+      }
+    }
+  }
+  if (!token && !userId) {
     sessionUserCache.clear();
+  }
+}
+
+export async function revokeUserSessions(userId: string, token?: string) {
+  invalidateSessionUserCache(token, userId);
+  try {
+    await prisma.activeUserSession.updateMany({
+      where: { userId, isValid: true },
+      data: { isValid: false },
+    });
+  } catch (err) {
+    console.warn('Session revocation warning:', err);
   }
 }
 
@@ -68,6 +101,18 @@ export async function getSessionUser(req?: NextRequest): Promise<AuthUser | null
     if (!decoded || !decoded.userId) {
       sessionUserCache.delete(token);
       return null;
+    }
+
+    // Verify server-side session revocation when JWT includes jti
+    if (decoded.jti) {
+      const sessionRec = await prisma.activeUserSession.findUnique({
+        where: { sessionToken: decoded.jti },
+        select: { isValid: true, expiresAt: true },
+      });
+      if (sessionRec && (!sessionRec.isValid || sessionRec.expiresAt < new Date())) {
+        sessionUserCache.delete(token);
+        return null;
+      }
     }
 
     // Fetch user, employee and client status from DB for real-time suspension / block enforcement
@@ -223,65 +268,69 @@ export async function getSessionUser(req?: NextRequest): Promise<AuthUser | null
 }
 
 /**
- * Auto-initializes official Admin account and roles if the database is newly connected and empty.
+ * Seeds system roles only if missing. Never creates predictable default administrator credentials.
  */
 export async function ensureDefaultAdmin() {
   try {
+    await prisma.role.upsert({
+      where: { name: 'ADMIN' },
+      update: {},
+      create: {
+        name: 'ADMIN',
+        displayName: 'Administrator',
+        description: 'Platform Administrator with full governance control',
+        isSystem: true,
+      },
+    });
+    await prisma.role.upsert({
+      where: { name: 'CLIENT' },
+      update: {},
+      create: {
+        name: 'CLIENT',
+        displayName: 'Client',
+        description: 'Corporate Client portal',
+        isSystem: true,
+      },
+    });
+    await prisma.role.upsert({
+      where: { name: 'EMPLOYEE' },
+      update: {},
+      create: {
+        name: 'EMPLOYEE',
+        displayName: 'Employee',
+        description: 'Employee workspace',
+        isSystem: true,
+      },
+    });
+
     const userCount = await prisma.user.count();
     if (userCount === 0) {
-      const adminRole = await prisma.role.upsert({
-        where: { name: 'ADMIN' },
-        update: {},
-        create: {
-          name: 'ADMIN',
-          displayName: 'Administrator',
-          description: 'Platform Administrator with full governance control',
-          isSystem: true,
-        },
-      });
-
-      await prisma.role.upsert({
-        where: { name: 'CLIENT' },
-        update: {},
-        create: {
-          name: 'CLIENT',
-          displayName: 'Client',
-          description: 'Corporate Client portal',
-          isSystem: true,
-        },
-      });
-
-      await prisma.role.upsert({
-        where: { name: 'EMPLOYEE' },
-        update: {},
-        create: {
-          name: 'EMPLOYEE',
-          displayName: 'Employee',
-          description: 'Employee workspace',
-          isSystem: true,
-        },
-      });
-
+      const initEmail = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
+      const initPassword = process.env.INITIAL_ADMIN_PASSWORD;
+      if (!initEmail || !initPassword || initPassword.length < 12) {
+        console.warn('No users found in DB. Set INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD (min 12 chars) or run seed script to provision admin.');
+        return;
+      }
+      const adminRole = await prisma.role.findUnique({ where: { name: 'ADMIN' } });
+      if (!adminRole) return;
       const bcrypt = await import('bcryptjs');
-      const passwordHash = await bcrypt.default.hash('Admin@123', 10);
-
+      const passwordHash = await bcrypt.default.hash(initPassword, 12);
       const adminUser = await prisma.user.create({
         data: {
-          email: 'admin@growthindia.co',
+          email: initEmail,
           passwordHash,
           roleId: adminRole.id,
           isActive: true,
           isSuspended: false,
         },
       });
-
       await prisma.employee.create({
         data: {
           employeeId: 'GI-EMP-000001',
           userId: adminUser.id,
           fullName: 'System Administrator',
           phone: '+91 98000 00000',
-          personalEmail: 'admin@growthindia.co',
+          personalEmail: initEmail,
           departmentName: 'General Operations',
           designation: 'Platform Head',
           jobLocation: 'Headquarters',

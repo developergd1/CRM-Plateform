@@ -227,21 +227,56 @@ export const EmployeeOnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   const handleLoadDraft = (draft: any) => {
     const d = draft?.data || {};
+    const BUILTIN_GENDERS = ['Male', 'Female', 'Other'];
+    const BUILTIN_DEPTS = [
+      'Engineering',
+      'General Operations',
+      'Sales & Business Development',
+      'Human Resources',
+      'Logistics & Supply Chain',
+      'Finance & Accounts',
+      'Other',
+    ];
+    const BUILTIN_EMP_TYPES = ['Full-Time', 'Contract', 'Part-Time', 'Intern', 'Consultant', 'Other'];
+    const BUILTIN_LOCATIONS = [
+      'Headquarters',
+      'Regional Branch Office',
+      'Remote / Work From Home',
+      'Hybrid (Office & Remote)',
+      'Client On-site',
+      'Other',
+    ];
+
+    const rawGender = d.gender ?? 'Male';
+    const rawDept = d.departmentName ?? 'Engineering';
+    const rawEmpType = d.employmentType ?? 'Full-Time';
+    const rawLocation = d.jobLocation ?? 'Headquarters';
+
+    const isCustomGender = Boolean(rawGender && !BUILTIN_GENDERS.includes(rawGender));
+    const isCustomDept = Boolean(rawDept && !BUILTIN_DEPTS.includes(rawDept));
+    const isCustomEmpType = Boolean(rawEmpType && !BUILTIN_EMP_TYPES.includes(rawEmpType));
+    const isCustomLocation = Boolean(rawLocation && !BUILTIN_LOCATIONS.includes(rawLocation));
+
+    setCustomGender(isCustomGender ? rawGender : '');
+    setCustomDepartment(isCustomDept ? rawDept : '');
+    setCustomEmploymentType(isCustomEmpType ? rawEmpType : '');
+    setCustomJobLocation(isCustomLocation ? rawLocation : '');
+
     setFormData((prev) => ({
       ...prev,
       firstName: d.firstName ?? '',
       lastName: d.lastName ?? '',
       personalEmail: d.personalEmail ?? '',
       phone: d.phone ?? '',
-      gender: d.gender ?? 'Male',
+      gender: isCustomGender ? 'Other' : rawGender,
       dob: d.dob ?? '',
       address: d.address ?? '',
       emergencyContact: d.emergencyContact ?? '',
       emergencyName: d.emergencyName ?? '',
-      departmentName: d.departmentName ?? 'Engineering',
+      departmentName: isCustomDept ? 'Other' : rawDept,
       designation: d.designation ?? '',
-      employmentType: d.employmentType ?? 'Full-Time',
-      jobLocation: d.jobLocation ?? 'Headquarters',
+      employmentType: isCustomEmpType ? 'Other' : rawEmpType,
+      jobLocation: isCustomLocation ? 'Other' : rawLocation,
       joiningDate: d.joiningDate ?? prev.joiningDate,
       reportingManagerId: d.reportingManagerId ?? '',
       clientId: d.clientId ?? initialClientId ?? '',

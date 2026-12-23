@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, getClientLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { verifyClientOrganizationAccess } from '@/lib/tenant';
+import { requireAdminAccess, sanitizeError } from '@/lib/api-guard';
 
 export async function GET(
   req: NextRequest,
@@ -11,10 +11,9 @@ export async function GET(
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    // Client users cannot view internal system audit logs
-    if (user.role === 'CLIENT') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    // Audit logs strictly restricted to authorized platform administrators
+    const forbidden = requireAdminAccess(user, 'security_audit');
+    if (forbidden) return forbidden;
 
     const client = await prisma.client.findFirst({
       where: getClientLookup(params.id),

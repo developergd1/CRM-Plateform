@@ -51,9 +51,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       const data = await res.json();
       if (res.ok) {
         setSuccessInfo({
-          message: data.message,
-          targetName: data.targetName,
-          targetRole: data.targetRole,
+          message:
+            data.message ||
+            'If an active account matches your details, a password recovery request has been logged for review.',
+          targetName: accountType === 'CLIENT' ? 'Platform System Administrator' : 'Client / HR Administrator',
+          targetRole: accountType,
         });
       } else {
         setErrorMsg(data.error || 'Failed to submit reset request.');
@@ -110,13 +112,13 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
             <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200 shadow-sm">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <div className="space-y-1">
-              <h3 className="text-base font-black text-slate-900">Request Sent Successfully!</h3>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-slate-900">Recovery Request Submitted</h3>
               <p className="text-xs text-slate-600 leading-relaxed px-4">
-                Your password reset request has been securely forwarded to:
+                {successInfo.message}
               </p>
               <div className="p-3 bg-teal-50 border border-teal-200 rounded-xl font-bold text-growth-teal text-xs mt-2">
-                {successInfo.targetName}
+                Routed to: {successInfo.targetName}
               </div>
             </div>
             <p className="text-[11px] text-slate-500">

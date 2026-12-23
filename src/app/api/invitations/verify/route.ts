@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+
+const INVITATION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`invite-verify:${ip}`, 30, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json({ valid: false, error: 'Too many verification attempts.' }, { status: 429 });
+    }
+
     const { searchParams } = new URL(req.url);
     const token = searchParams.get('token');
 
@@ -40,6 +49,16 @@ export async function GET(req: NextRequest) {
           error: 'Access Denied: This invitation link has been deactivated/revoked by the account administrator.',
         },
         { status: 403 }
+      );
+    }
+
+    if (Date.now() - new Date(invitation.updatedAt).getTime() > INVITATION_MAX_AGE_MS) {
+      return NextResponse.json(
+        {
+          valid: false,
+          error: 'This invitation link has expired. Please request a fresh invitation.',
+        },
+        { status: 410 }
       );
     }
 

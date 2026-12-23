@@ -29,10 +29,21 @@ export function useWorkTracker({
   const [lastHeartbeat, setLastHeartbeat] = useState<Date | null>(null);
 
   const lastTickTimestamp = useRef<number>(Date.now());
+  const lastActivityTimestamp = useRef<number>(Date.now());
+  const isIdleRef = useRef<boolean>(false);
   const activeSecondsAccumulator = useRef<number>(0);
   const idleSecondsAccumulator = useRef<number>(0);
   const isSyncingRef = useRef<boolean>(false);
   const hasInitializedRef = useRef<boolean>(false);
+
+  const recordUserActivity = useCallback(() => {
+    lastActivityTimestamp.current = Date.now();
+    if (isIdleRef.current) {
+      isIdleRef.current = false;
+      setIsIdle(false);
+      onIdleWarning?.(false);
+    }
+  }, [onIdleWarning]);
 
   // Sync initialActiveSeconds if it loads asynchronously from server
   useEffect(() => {
@@ -110,12 +121,30 @@ export function useWorkTracker({
     [sessionId, isIdle, onHeartbeatSync]
   );
 
+  // Attach lightweight DOM activity listeners for real idle detection
+  useEffect(() => {
+    if (!enabled) return;
+    let lastSignal = 0;
+    const onActivity = () => {
+      const now = Date.now();
+      if (now - lastSignal < 1000) return;
+      lastSignal = now;
+      recordUserActivity();
+    };
+    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'] as const;
+    events.forEach((ev) => window.addEventListener(ev, onActivity, { passive: true }));
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, onActivity));
+    };
+  }, [enabled, recordUserActivity]);
+
   // High-precision Wall-Clock Ticker with Web Worker + Fallback
   // NEVER freezes or pauses when switching tabs!
   useEffect(() => {
     if (!enabled) return;
 
     lastTickTimestamp.current = Date.now();
+    const idleThresholdMs = Math.max(1, idleThresholdMinutes) * 60 * 1000;
 
     const processTick = () => {
       const now = Date.now();
@@ -125,8 +154,20 @@ export function useWorkTracker({
       const elapsedSec = Math.floor(elapsedMs / 1000);
       lastTickTimestamp.current += elapsedSec * 1000;
 
-      activeSecondsAccumulator.current += elapsedSec;
-      setActiveSeconds((prev) => prev + elapsedSec);
+      const idleNow = now - lastActivityTimestamp.current >= idleThresholdMs;
+      if (idleNow !== isIdleRef.current) {
+        isIdleRef.current = idleNow;
+        setIsIdle(idleNow);
+        onIdleWarning?.(idleNow);
+      }
+
+      if (idleNow) {
+        idleSecondsAccumulator.current += elapsedSec;
+        setIdleSeconds((prev) => prev + elapsedSec);
+      } else {
+        activeSecondsAccumulator.current += elapsedSec;
+        setActiveSeconds((prev) => prev + elapsedSec);
+      }
     };
 
     let worker: Worker | null = null;
@@ -221,7 +262,7 @@ export function useWorkTracker({
   }, [enabled, sessionId, flushHeartbeat]);
 
   const dismissIdleWarning = () => {
-    setIsIdle(false);
+    recordUserActivity();
   };
 
   return {
@@ -230,7 +271,7 @@ export function useWorkTracker({
     idleSeconds,
     lastHeartbeat,
     dismissIdleWarning,
-    recordUserActivity: () => {},
+    recordUserActivity,
     flushHeartbeat,
   };
 }

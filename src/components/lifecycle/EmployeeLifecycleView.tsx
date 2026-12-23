@@ -132,7 +132,7 @@ export const EmployeeLifecycleView: React.FC<EmployeeLifecycleViewProps> = ({ on
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           employeeId: selectedEmp.id,
-          stage: targetStage,
+          toStage: targetStage,
           effectiveDate,
           reason: transitionReason,
         }),
@@ -158,10 +158,10 @@ export const EmployeeLifecycleView: React.FC<EmployeeLifecycleViewProps> = ({ on
     setHistoryTarget(emp);
     setLoadingHistory(true);
     try {
-      const res = await fetch(`/api/employees/lifecycle?employeeId=${emp.id}&history=true`);
+      const res = await fetch(`/api/employees/lifecycle?employeeId=${emp.employeeId || emp.id}&history=true`);
       if (res.ok) {
         const data = await res.json();
-        setHistoryLogs(data.history || []);
+        setHistoryLogs(data.events || data.history || []);
       }
     } catch (err) {
       console.error('Failed to load history', err);

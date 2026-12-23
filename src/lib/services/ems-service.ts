@@ -768,7 +768,7 @@ export async function archiveEmployee(
   });
   if (!employee) throw new Error('Employee not found');
 
-  if (employee.employeeId === 'GI-EMP-000001' || employee.user?.roleId === actor.id) {
+  if (employee.employeeId === 'GI-EMP-000001' || employee.userId === actor.id) {
     throw new Error('Platform Super Administrator cannot be archived.');
   }
 
@@ -786,16 +786,15 @@ export async function archiveEmployee(
     },
   });
 
-  // Revoke user login & sessions
+  // Revoke user login & sessions (including in-memory session cache)
   if (employee.userId) {
+    const { revokeUserSessions } = await import('@/lib/auth');
     await prisma.user.update({
       where: { id: employee.userId },
       data: { isActive: false, isSuspended: true },
     }).catch(() => {});
 
-    await prisma.activeUserSession.deleteMany({
-      where: { userId: employee.userId },
-    }).catch(() => {});
+    await revokeUserSessions(employee.userId).catch(() => {});
   }
 
   // Record lifecycle event

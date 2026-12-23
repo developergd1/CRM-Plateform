@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { getTenantContext, assertEmployeeInTenant } from '@/lib/tenant';
+import { checkModuleAccess, getTenantContext, assertEmployeeInTenant } from '@/lib/tenant';
+import { isAdmin, hasAdminPermission } from '@/lib/rbac';
+import { sanitizeError } from '@/lib/api-guard';
 import { prisma, resolveEmployeeObjectId } from '@/lib/prisma';
 import { sendNotification, sendMultiNotifications } from '@/lib/notifications';
 import {
@@ -17,9 +19,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { getTenantContext, checkModuleAccess } = await import('@/lib/tenant');
+    const { checkModuleAccess } = await import('@/lib/tenant');
     const moduleForbidden = checkModuleAccess(user, 'HRM');
     if (moduleForbidden) return moduleForbidden;
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'hrm-helpdesk')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'hrm-helpdesk'" }, { status: 403 });
+    }
 
     const tenantContext = await getTenantContext(req);
     const targetClientId = tenantContext?.clientDocId;
@@ -46,8 +51,8 @@ export async function GET(req: NextRequest) {
       success: true,
       tickets,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to process helpdesk request');
   }
 }
 
@@ -56,6 +61,12 @@ export async function POST(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const modForbidden = checkModuleAccess(user, 'HRM');
+    if (modForbidden) return modForbidden;
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'hrm-helpdesk')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'hrm-helpdesk'" }, { status: 403 });
     }
 
     const tenantContext = await getTenantContext(req);
@@ -125,7 +136,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.type === 'STATUS_UPDATE') {
-      if (user.role === 'EMPLOYEE') {
+      if (user.role === 'EMPLOYEE' || (!isAdmin(user.role) && user.role !== 'CLIENT')) {
         return NextResponse.json({ error: 'Permission denied. Employees cannot change ticket status.' }, { status: 403 });
       }
 
@@ -167,6 +178,9 @@ export async function POST(req: NextRequest) {
     if (!targetEmployeeId || !body.subject || !body.description) {
       return NextResponse.json({ error: 'Missing employeeId, subject, or description' }, { status: 400 });
     }
+    if (tenantContext?.clientDocId && !(await assertEmployeeInTenant(targetEmployeeId, tenantContext.clientDocId))) {
+      return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization' }, { status: 403 });
+    }
 
     const ticket = await createHelpdeskTicket(
       {
@@ -198,7 +212,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, ticket }, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to process helpdesk request');
   }
 }

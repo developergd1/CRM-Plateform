@@ -98,11 +98,18 @@ export async function POST(req: NextRequest) {
     if (!emp) return NextResponse.json({ error: 'Employee record not found' }, { status: 404 });
     const {
       date,
-      requestedCheckIn,
-      requestedCheckOut,
+      requestedCheckIn: rawReqIn,
+      requestedCheckOut: rawReqOut,
+      proposedCheckIn,
+      proposedCheckOut,
+      proposedCheckInTime,
+      proposedCheckOutTime,
       reason,
       supportingReason,
     } = body;
+
+    const requestedCheckIn = rawReqIn || proposedCheckIn || proposedCheckInTime;
+    const requestedCheckOut = rawReqOut || proposedCheckOut || proposedCheckOutTime;
 
     if (!date || !reason) {
       return NextResponse.json({ error: 'Date and reason are required' }, { status: 400 });

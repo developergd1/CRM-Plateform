@@ -51,7 +51,7 @@ export const AdminLoginView: React.FC = () => {
 
       const data = await res.json();
       if (res.ok) {
-        if (data.user?.role !== 'ADMIN' && data.user?.role !== 'SUPER_ADMIN') {
+        if (data.user?.role !== 'ADMIN' && data.user?.role !== 'SUPER_ADMIN' && data.user?.role !== 'ADMIN_HR') {
           setErrorMsg('Access Denied: This portal is strictly for Platform Administrators.');
           return;
         }

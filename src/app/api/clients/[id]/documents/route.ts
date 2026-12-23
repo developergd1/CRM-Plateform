@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { verifyClientOrganizationAccess } from '@/lib/tenant';
+import { requireClientOrAdmin, isSafeDocumentUrl, sanitizeError } from '@/lib/api-guard';
 import { logAuditEvent } from '@/lib/audit';
 
 export async function GET(
@@ -11,6 +12,8 @@ export async function GET(
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const forbidden = requireClientOrAdmin(user, 'CMS', 'clients');
+    if (forbidden) return forbidden;
 
     const { hasAccess, resolvedClientId } = await verifyClientOrganizationAccess(user, params.id);
     if (!hasAccess || !resolvedClientId) {
@@ -42,6 +45,8 @@ export async function POST(
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const forbidden = requireClientOrAdmin(user, 'CMS', 'clients');
+    if (forbidden) return forbidden;
 
     const { hasAccess, resolvedClientId } = await verifyClientOrganizationAccess(user, params.id);
     if (!hasAccess || !resolvedClientId) {
@@ -53,6 +58,9 @@ export async function POST(
 
     if (!title || !title.trim()) {
       return NextResponse.json({ error: 'Document title is required.' }, { status: 400 });
+    }
+    if (fileUrl && !isSafeDocumentUrl(fileUrl)) {
+      return NextResponse.json({ error: 'Invalid or unsafe document URL.' }, { status: 400 });
     }
 
     const doc = await prisma.clientDocument.create({

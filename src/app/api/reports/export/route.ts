@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, getClientLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
+import { getTenantContext } from '@/lib/tenant';
+import { requireClientOrAdmin, requireAdminAccess, sanitizeCsvCell, sanitizeError } from '@/lib/api-guard';
 import { calculateTimesheets } from '@/lib/services/ems-service';
 
 export async function GET(req: NextRequest) {
@@ -8,20 +10,36 @@ export async function GET(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return new NextResponse('Unauthorized', { status: 401 });
 
+    const forbidden = requireClientOrAdmin(user, undefined, 'reports');
+    if (forbidden) return forbidden;
+
+    const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
-    const type = searchParams.get('type') || 'EMPLOYEES';
-    const clientIdParam = user.role === 'CLIENT' ? user.clientId : (searchParams.get('clientId') || undefined);
+    const type = (searchParams.get('type') || 'EMPLOYEES').toUpperCase();
+    const clientIdParam = tenantContext?.isAdmin ? (searchParams.get('clientId') || undefined) : (tenantContext?.clientDocId || undefined);
     const month = searchParams.get('month') || new Date().toISOString().substring(0, 7);
 
+    if (user.role === 'CLIENT' && !tenantContext?.clientDocId) {
+      return NextResponse.json({ error: 'Forbidden: Client tenant context required' }, { status: 403 });
+    }
+
+    let resolvedClientDocId: string | null = tenantContext?.isAdmin ? null : (tenantContext?.clientDocId || null);
+    if (tenantContext?.isAdmin && clientIdParam && clientIdParam !== 'ALL') {
+      const client = await prisma.client.findFirst({ where: getClientLookup(clientIdParam), select: { id: true } });
+      resolvedClientDocId = client?.id || null;
+    }
+
     let csvContent = '';
-    let filename = `GrowthIndia_${type}_${new Date().toISOString().split('T')[0]}.csv`;
+    const filename = `GrowthIndia_${type}_${new Date().toISOString().split('T')[0]}.csv`;
+
+    const buildCsv = (headers: string[], rows: unknown[][]) =>
+      [headers.map(sanitizeCsvCell).join(','), ...rows.map((r) => r.map(sanitizeCsvCell).join(','))].join('\n');
 
     if (type === 'EMPLOYEES') {
-      const empWhere: any = { employeeId: { not: 'GI-EMP-000001' } };
-      if (clientIdParam && clientIdParam !== 'ALL') {
-        const client = await prisma.client.findFirst({ where: getClientLookup(clientIdParam), select: { id: true } });
-        if (client) empWhere.clientId = client.id;
-      }
+      const empWhere: any = {
+        employeeId: { not: 'GI-EMP-000001' },
+        ...(resolvedClientDocId ? { clientId: resolvedClientDocId } : {}),
+      };
 
       const employees = await prisma.employee.findMany({
         where: empWhere,
@@ -32,10 +50,10 @@ export async function GET(req: NextRequest) {
       const headers = ['Employee ID', 'Full Name', 'Company / Client', 'Department', 'Designation', 'Employment Type', 'Mobile', 'Email', 'Shift Start', 'Shift End', 'Joining Date', 'Status', 'Account Status', 'Created At'];
       const rows = employees.map((e) => [
         e.employeeId,
-        `"${e.fullName.replace(/"/g, '""')}"`,
-        `"${(e.client?.companyName || 'Internal').replace(/"/g, '""')}"`,
-        `"${(e.departmentName || 'General').replace(/"/g, '""')}"`,
-        `"${e.designation.replace(/"/g, '""')}"`,
+        e.fullName,
+        e.client?.companyName || 'Internal',
+        e.departmentName || 'General',
+        e.designation,
         e.employmentType,
         e.phone,
         e.personalEmail || e.user?.email || '',
@@ -47,10 +65,13 @@ export async function GET(req: NextRequest) {
         new Date(e.createdAt).toISOString().split('T')[0],
       ]);
 
-      csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      csvContent = buildCsv(headers, rows);
     } else if (type === 'ATTENDANCE') {
       const attendances = await prisma.attendance.findMany({
-        where: { date: { startsWith: month } },
+        where: {
+          date: { startsWith: month },
+          ...(resolvedClientDocId ? { employee: { clientId: resolvedClientDocId } } : {}),
+        },
         include: {
           employee: {
             select: { employeeId: true, fullName: true, designation: true, client: { select: { companyName: true } } },
@@ -64,32 +85,32 @@ export async function GET(req: NextRequest) {
       const rows = attendances.map((a) => [
         a.date,
         a.employee.employeeId,
-        `"${a.employee.fullName.replace(/"/g, '""')}"`,
-        `"${(a.employee.client?.companyName || 'Internal').replace(/"/g, '""')}"`,
-        `"${a.employee.designation.replace(/"/g, '""')}"`,
+        a.employee.fullName,
+        a.employee.client?.companyName || 'Internal',
+        a.employee.designation,
         a.status,
         a.isLate ? 'YES' : 'NO',
         a.totalWorkMinutes,
         a.totalBreakMinutes,
         a.overtimeMinutes,
-        `"${(a.remarks || '').replace(/"/g, '""')}"`,
+        a.remarks || '',
       ]);
 
-      csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      csvContent = buildCsv(headers, rows);
     } else if (type === 'TIMESHEETS') {
       const timesheets = await calculateTimesheets({
         periodType: 'MONTHLY',
         periodIdentifier: month,
-        clientId: clientIdParam,
+        clientId: resolvedClientDocId || undefined,
       });
 
       const headers = ['Timesheet ID', 'Employee ID', 'Name', 'Client', 'Department', 'Period', 'Scheduled Hours', 'Worked Hours', 'Break Hours', 'Overtime Hours', 'Approved Hours', 'Missing Punches', 'Status'];
       const rows = timesheets.map((t) => [
         t.timesheetId,
         t.employeeDisplayId,
-        `"${t.employeeName.replace(/"/g, '""')}"`,
-        `"${(t.clientName || '').replace(/"/g, '""')}"`,
-        `"${t.department.replace(/"/g, '""')}"`,
+        t.employeeName,
+        t.clientName || '',
+        t.department,
         t.periodIdentifier,
         t.scheduledHours,
         t.workedHours,
@@ -100,9 +121,10 @@ export async function GET(req: NextRequest) {
         t.status,
       ]);
 
-      csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      csvContent = buildCsv(headers, rows);
     } else if (type === 'LEAVES') {
       const leaves = await prisma.leaveRequest.findMany({
+        where: resolvedClientDocId ? { employee: { clientId: resolvedClientDocId } } : {},
         include: {
           employee: {
             select: { employeeId: true, fullName: true, client: { select: { companyName: true } } },
@@ -116,19 +138,22 @@ export async function GET(req: NextRequest) {
       const rows = leaves.map((l) => [
         l.id,
         l.employee.employeeId,
-        `"${l.employee.fullName.replace(/"/g, '""')}"`,
-        `"${(l.employee.client?.companyName || 'Internal').replace(/"/g, '""')}"`,
+        l.employee.fullName,
+        l.employee.client?.companyName || 'Internal',
         l.leaveType,
         l.startDate,
         l.endDate,
         l.totalDays,
         l.status,
-        `"${l.reason.replace(/"/g, '""')}"`,
+        l.reason,
         new Date(l.createdAt).toISOString().split('T')[0],
       ]);
 
-      csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      csvContent = buildCsv(headers, rows);
     } else if (type === 'AUDIT') {
+      const auditForbidden = requireAdminAccess(user, 'security_audit');
+      if (auditForbidden) return auditForbidden;
+
       const audits = await prisma.auditLog.findMany({
         orderBy: { timestamp: 'desc' },
         take: 1000,
@@ -143,10 +168,12 @@ export async function GET(req: NextRequest) {
         a.entityId || '',
         a.status,
         a.ipAddress || '',
-        `"${(a.reason || '').replace(/"/g, '""')}"`,
+        a.reason || '',
       ]);
 
-      csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      csvContent = buildCsv(headers, rows);
+    } else {
+      return NextResponse.json({ error: 'Unsupported export type' }, { status: 400 });
     }
 
     return new NextResponse(csvContent, {
@@ -156,8 +183,7 @@ export async function GET(req: NextRequest) {
         'Content-Disposition': `attachment; filename="${filename}"`,
       },
     });
-  } catch (err: any) {
-    console.error('Error generating export:', err);
-    return new NextResponse(`Error: ${err.message}`, { status: 500 });
+  } catch (err) {
+    return sanitizeError(err, 'Failed to generate export');
   }
 }

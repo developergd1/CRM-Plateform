@@ -39,6 +39,8 @@ export async function POST(req: NextRequest) {
     const rule = await upsertStatutoryRule(
       {
         ...body,
+        ceiling: body.ceiling !== undefined ? body.ceiling : body.ceilingAmount,
+        threshold: body.threshold !== undefined ? body.threshold : body.thresholdAmount,
         clientId: tenantContext?.isAdmin ? (body.clientId || null) : tenantContext?.clientDocId,
       },
       user

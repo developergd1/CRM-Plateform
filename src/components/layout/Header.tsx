@@ -152,7 +152,7 @@ export const Header: React.FC<HeaderProps> = ({ onSearchSelect, rightSlot }) => 
           >
             {searchResults.totalMatches === 0 ? (
               <div className="p-4 text-center text-xs text-slate-400 font-medium">
-                No matching clients, leads, or employees found for "{searchTerm}"
+                No matching clients, leads, or employees found for &quot;{searchTerm}&quot;
               </div>
             ) : (
               <>

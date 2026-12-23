@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { getTenantContext } from '@/lib/tenant';
+import { getTenantContext, checkModuleAccess } from '@/lib/tenant';
+import { requireAdminAccess, requireClientOrAdmin, sanitizeError } from '@/lib/api-guard';
 import { getHrmConfiguration, updateHrmConfiguration } from '@/services/hrm/config.service';
 import { hrmStore, HrmTenant } from '@/lib/hrmStore';
 
@@ -11,6 +12,9 @@ export async function GET(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const modForbidden = checkModuleAccess(user, 'HRM');
+    if (modForbidden) return modForbidden;
+
     const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
 
@@ -142,6 +146,10 @@ export async function GET(req: NextRequest) {
       });
     }
     
+    // Full tenant directory requires Client or Admin access
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-organization');
+    if (forbidden) return forbidden;
+
     // Fetch real clients from database
     const dbClients = await prisma.client.findMany({
       include: {
@@ -186,48 +194,77 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Growth India internal tenant
-    const internalTenant = hrmStore.tenants[0] || {
+    // Live internal Growth India tenant computed from database employees + persisted custom orgs
+    const [internalEmployees, customOrgsSetting] = await Promise.all([
+      prisma.employee.findMany({
+        where: { clientId: null, employeeId: { not: 'GI-EMP-000001' } },
+        select: { departmentName: true, designation: true, status: true, location: true },
+      }),
+      prisma.systemSetting.findUnique({ where: { key: 'HRM_CUSTOM_ORGANIZATIONS' } }),
+    ]);
+
+    const internalDeptCounts = new Map<string, number>();
+    for (const emp of internalEmployees) {
+      const d = (emp.departmentName || 'General Operations').trim();
+      internalDeptCounts.set(d, (internalDeptCounts.get(d) || 0) + 1);
+    }
+
+    const internalTenant: HrmTenant = {
       id: 'ten-growth-india',
       name: 'Growth India Technologies (Internal)',
       slug: 'growth-india',
-      industry: 'Enterprise IT & Software Solutions',
+      industry: 'Enterprise IT & Workforce Operations',
       plan: 'ENTERPRISE_PRO',
-      employeeCount: 68,
+      employeeCount: internalEmployees.filter((e) => e.status === 'ACTIVE').length,
       contactEmail: 'hr@growthindia.in',
       timezone: 'Asia/Kolkata (IST)',
       currency: 'INR (₹)',
-      workDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-      locations: ['Noida (HQ)', 'Bengaluru Hub', 'Mumbai Office', 'Remote'],
+      workDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+      locations: Array.from(new Set(internalEmployees.map((e) => e.location).filter(Boolean) as string[])).length > 0
+        ? Array.from(new Set(internalEmployees.map((e) => e.location).filter(Boolean) as string[]))
+        : ['Headquarters'],
       holidays: [
         { name: 'Republic Day', date: '2026-01-26' },
         { name: 'Independence Day', date: '2026-08-15' },
       ],
-      departments: [
-        { id: 'dept-eng', name: 'Engineering & DevOps', code: 'ENG', manager: 'Aarav Sharma', employees: 28 },
-        { id: 'dept-sales', name: 'Enterprise Sales', code: 'SALES', manager: 'Rahul Verma', employees: 18 },
-        { id: 'dept-hr', name: 'Human Resources & Talent', code: 'HR', manager: 'Neha Gupta', employees: 8 },
-        { id: 'dept-ops', name: 'Client Success & Ops', code: 'OPS', manager: 'Priya Patel', employees: 14 },
-      ],
-      designations: [
-        { id: 'des-1', title: 'VP of Technology', department: 'Engineering & DevOps', level: 'Executive' },
-      ],
+      departments: Array.from(internalDeptCounts.entries()).map(([name, count]) => ({
+        id: `dept-int-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        name,
+        code: name.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase() || 'DEPT',
+        manager: 'Department Head',
+        employees: count,
+      })),
+      designations: Array.from(new Set(internalEmployees.map((e) => e.designation).filter(Boolean))).map((title, idx) => ({
+        id: `des-int-${idx + 1}`,
+        title,
+        department: 'Operations',
+        level: 'Staff',
+      })),
     };
 
-    // Combine internal tenant + all real client tenants
-    const combined = [internalTenant, ...clientTenants];
+    const persistedCustomOrgs: HrmTenant[] = customOrgsSetting?.value ? JSON.parse(customOrgsSetting.value) : [];
+
+    // Combine internal tenant + real client tenants + persisted custom orgs
+    const combined = [internalTenant, ...clientTenants, ...persistedCustomOrgs];
 
     return NextResponse.json({
       success: true,
       tenants: combined,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to fetch organizations');
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const forbidden = requireAdminAccess(user, 'hrm-organization');
+    if (forbidden) return forbidden;
+
     const body = await req.json();
     if (!body.name || !body.industry) {
       return NextResponse.json({ error: 'Name and Industry are required' }, { status: 400 });
@@ -239,7 +276,7 @@ export async function POST(req: NextRequest) {
       slug: body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       industry: body.industry,
       plan: body.plan || 'ENTERPRISE_PRO',
-      employeeCount: 1,
+      employeeCount: 0,
       contactEmail: body.contactEmail || `admin@${body.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}.com`,
       timezone: 'Asia/Kolkata (IST)',
       currency: 'INR (₹)',
@@ -250,22 +287,29 @@ export async function POST(req: NextRequest) {
         { name: 'Independence Day', date: '2026-08-15' },
       ],
       departments: [
-        { id: `dept-${Date.now()}-1`, name: 'Operations', code: 'OPS', manager: 'Admin', employees: 1 },
+        { id: `dept-${Date.now()}-1`, name: 'Operations', code: 'OPS', manager: 'Admin', employees: 0 },
       ],
       designations: [
         { id: `des-${Date.now()}-1`, title: 'Managing Director', department: 'Operations', level: 'Executive' },
       ],
     };
 
-    hrmStore.tenants.push(newTenant);
+    const existing = await prisma.systemSetting.findUnique({ where: { key: 'HRM_CUSTOM_ORGANIZATIONS' } });
+    const list: HrmTenant[] = existing?.value ? JSON.parse(existing.value) : [];
+    list.push(newTenant);
+    await prisma.systemSetting.upsert({
+      where: { key: 'HRM_CUSTOM_ORGANIZATIONS' },
+      update: { value: JSON.stringify(list), updatedAt: new Date() },
+      create: { key: 'HRM_CUSTOM_ORGANIZATIONS', value: JSON.stringify(list), category: 'HRM_ORGANIZATIONS', description: 'Persisted custom HRM tenants' },
+    });
 
     return NextResponse.json({
       success: true,
       tenant: newTenant,
-      message: 'New organization created successfully with tenant isolation',
+      message: 'New organization created and persisted to database',
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to create organization');
   }
 }
 
@@ -275,6 +319,8 @@ export async function PATCH(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-organization');
+    if (forbidden) return forbidden;
 
     const tenantContext = await getTenantContext(req);
     const targetClientId = tenantContext?.clientDocId || null;

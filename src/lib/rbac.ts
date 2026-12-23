@@ -33,7 +33,7 @@ export function canManageEmployees(role?: string): boolean {
 }
 
 export function canViewAuditLogs(role?: string): boolean {
-  return isAdmin(role);
+  return role === 'ADMIN' || role === 'SUPER_ADMIN';
 }
 
 export type ResourceScope = 'GLOBAL' | 'TEAM' | 'OWN' | 'CLIENT';

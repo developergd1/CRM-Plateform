@@ -61,8 +61,8 @@ export const EmployeeRegularizationView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           date: targetDate,
-          proposedCheckIn,
-          proposedCheckOut,
+          requestedCheckIn: proposedCheckIn,
+          requestedCheckOut: proposedCheckOut,
           reason,
           supportingReason: supportingReason.trim() || undefined,
         }),

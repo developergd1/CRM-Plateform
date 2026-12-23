@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { canProcessPayroll } from '@/lib/rbac';
+import { canProcessPayroll, isAdmin, hasAdminPermission } from '@/lib/rbac';
 import { processPayrollPeriod } from '@/services/hrm/payroll.service';
 
 export async function POST(req: NextRequest) {
@@ -13,12 +13,18 @@ export async function POST(req: NextRequest) {
     if (!canProcessPayroll(user.role)) {
       return NextResponse.json({ error: 'Forbidden: Insufficient privileges to process payroll' }, { status: 403 });
     }
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'payroll_admin')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'payroll_admin'" }, { status: 403 });
+    }
 
     const { getTenantContext, checkModuleAccess } = await import('@/lib/tenant');
     const moduleForbidden = checkModuleAccess(user, 'HRM');
     if (moduleForbidden) return moduleForbidden;
 
     const tenantContext = await getTenantContext(req);
+    if (!tenantContext?.isAdmin && !tenantContext?.clientDocId) {
+      return NextResponse.json({ error: 'Forbidden: Tenant context missing' }, { status: 403 });
+    }
     const body = await req.json();
     if (!body.periodId) {
       return NextResponse.json({ error: 'Missing periodId' }, { status: 400 });

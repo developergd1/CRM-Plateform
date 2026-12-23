@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { isAdmin, isAdminOrHR } from '@/lib/rbac';
+import { isAdmin, isAdminOrHR, hasAdminPermission } from '@/lib/rbac';
 import { getPayslips } from '@/services/hrm/payroll.service';
-import { getTenantContext, checkModuleAccess } from '@/lib/tenant';
+import { getTenantContext, checkModuleAccess, assertEmployeeInTenant } from '@/lib/tenant';
+import { sanitizeError } from '@/lib/api-guard';
 
 export async function GET(req: NextRequest) {
   try {
@@ -14,6 +15,10 @@ export async function GET(req: NextRequest) {
     const moduleForbidden = checkModuleAccess(user, 'HRM');
     if (moduleForbidden) return moduleForbidden;
 
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'payroll_admin')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'payroll_admin'" }, { status: 403 });
+    }
+
     const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
     const requestedEmpId = searchParams.get('employeeId') || undefined;
@@ -21,10 +26,20 @@ export async function GET(req: NextRequest) {
 
     let targetEmpId = requestedEmpId;
 
-    if (!isAdminOrHR(user.role)) {
+    if (user.role === 'CLIENT') {
+      if (!tenantContext?.clientDocId) {
+        return NextResponse.json({ error: 'Forbidden: Client tenant context required' }, { status: 403 });
+      }
+      if (requestedEmpId && !(await assertEmployeeInTenant(requestedEmpId, tenantContext.clientDocId))) {
+        return NextResponse.json(
+          { error: 'Forbidden: Employee does not belong to your organization.' },
+          { status: 403 }
+        );
+      }
+    } else if (!isAdminOrHR(user.role)) {
       const ownEmpObjectId = user.employeeProfile?.id;
       const ownEmpCode = user.employeeProfile?.employeeId || user.employeeId;
-      
+
       // If requesting a specific employee, strictly deny cross-employee BOLA/IDOR queries
       if (requestedEmpId) {
         const isSelf = requestedEmpId === ownEmpObjectId || requestedEmpId === ownEmpCode;
@@ -52,7 +67,7 @@ export async function GET(req: NextRequest) {
       success: true,
       payslips,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to fetch payslips');
   }
 }

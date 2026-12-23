@@ -116,20 +116,26 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       user.employeeProfileId === task.assignedToId ||
       user.employeeId === task.assignedTo?.employeeId;
 
-    if (!isInternalAdmin && !isOwnerClient && !isAssignee) {
-      return NextResponse.json({ error: 'Permission denied to modify this task.' }, { status: 403 });
+    if (!isInternalAdmin && !isOwnerClient) {
+      return NextResponse.json({ error: 'Only task managers, admins, or the owning client may edit task details.' }, { status: 403 });
     }
 
     const body = await req.json();
-    
-    // Disallow status updates through normal PATCH, must use workflow API
-    if (body.status) {
-       delete body.status;
+
+    // Strictly allowlist mutable fields to prevent mass assignment (status, clientId, assignedToId, createdById blocked)
+    const allowedData: Record<string, unknown> = {};
+    if (typeof body.title === 'string' && body.title.trim()) allowedData.title = body.title.trim();
+    if (typeof body.description === 'string') allowedData.description = body.description;
+    if (typeof body.priority === 'string') allowedData.priority = body.priority;
+    if (typeof body.category === 'string') allowedData.category = body.category;
+    if (body.dueDate !== undefined) allowedData.dueDate = body.dueDate ? new Date(body.dueDate) : null;
+    if (body.estimatedHours !== undefined && !isNaN(Number(body.estimatedHours))) {
+      allowedData.estimatedHours = Number(body.estimatedHours);
     }
 
     const updatedTask = await prisma.task.update({
       where: { id: params.id },
-      data: body,
+      data: allowedData,
     });
 
     await logAuditEvent({
@@ -138,7 +144,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       action: 'UPDATE_TASK',
       entityType: 'TASK',
       entityId: task.id,
-      newData: JSON.stringify(body),
+      newData: JSON.stringify(allowedData),
     });
 
     return NextResponse.json(updatedTask);

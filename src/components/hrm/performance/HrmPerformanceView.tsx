@@ -750,7 +750,7 @@ export const HrmPerformanceView: React.FC<HrmPerformanceViewProps> = ({ currentT
                   {reviews.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-6 py-8 text-center text-xs text-slate-400">
-                        No performance reviews submitted yet. Click "Submit Performance Review" to start a review.
+                        No performance reviews submitted yet. Click &quot;Submit Performance Review&quot; to start a review.
                       </td>
                     </tr>
                   ) : (
@@ -846,7 +846,7 @@ export const HrmPerformanceView: React.FC<HrmPerformanceViewProps> = ({ currentT
                   {appraisals.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-6 py-8 text-center text-xs text-slate-400">
-                        No appraisal decisions proposed yet. Click "Propose New Appraisal" to submit an outcome.
+                        No appraisal decisions proposed yet. Click &quot;Propose New Appraisal&quot; to submit an outcome.
                       </td>
                     </tr>
                   ) : (

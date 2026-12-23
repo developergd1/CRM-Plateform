@@ -281,7 +281,7 @@ export const EmsOverviewDashboard: React.FC<EmsOverviewDashboardProps> = ({ onNa
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Workforce Attendance Overview</h3>
-                <p className="text-[11px] text-slate-500">Today's punch compliance & live distribution</p>
+                <p className="text-[11px] text-slate-500">Today&apos;s punch compliance &amp; live distribution</p>
               </div>
             </div>
             <button

@@ -31,6 +31,7 @@ export const ClientReportsView: React.FC = () => {
   const [loading, setLoading] = useState(() => !initialCached);
   const [data, setData] = useState<any>(() => initialCached);
   const [searchTerm, setSearchTerm] = useState('');
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
 
   const fetchReportsData = useCallback(async (forceRefresh = false) => {
     if (!forceRefresh) {
@@ -113,12 +114,17 @@ export const ClientReportsView: React.FC = () => {
       s.designation.toLowerCase().includes(q)
     );
   });
-  const onTimeRate = records.length > 0 ? Math.round(((records.length - (summary.lateCount || 0)) / records.length) * 100) : 100;
-  const attendanceRate = employeeStats.length > 0 ? 98 : 100;
+  const nonAbsentCount = records.filter((r: any) => r.status !== 'ABSENT').length;
+  const presentOrHalf = records.filter((r: any) => ['PRESENT', 'LATE', 'WFH', 'HALF_DAY', 'FULL_DAY'].includes(r.status)).length;
+  const onTimeRate = presentOrHalf > 0
+    ? Math.round(((presentOrHalf - Math.min(presentOrHalf, summary.lateCount || 0)) / presentOrHalf) * 100)
+    : 0;
+  const attendanceRate = records.length > 0 ? Math.round((nonAbsentCount / records.length) * 100) : 0;
 
   const exportReport = () => {
     if (employeeStats.length === 0) {
-      alert('No data to export.');
+      setReportNotice('No attendance records found to export for the selected month.');
+      setTimeout(() => setReportNotice(null), 3500);
       return;
     }
     const excelRows = employeeStats.map((s) => ({
@@ -182,6 +188,14 @@ export const ClientReportsView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Inline Notice */}
+      {reportNotice && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+          <span>{reportNotice}</span>
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">

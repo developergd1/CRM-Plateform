@@ -2,14 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { getTenantContext } from '@/lib/tenant';
+import { requireClientOrAdmin, sanitizeCsvCell, sanitizeError } from '@/lib/api-guard';
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'hrm-reports');
+    if (forbidden) return forbidden;
+
     const tenantContext = await getTenantContext(req);
     const targetClientId = tenantContext?.clientDocId || null;
+    if (!tenantContext?.isAdmin && !targetClientId) {
+      return NextResponse.json({ error: 'Forbidden: Client tenant context required' }, { status: 403 });
+    }
 
     const { searchParams } = new URL(req.url);
     const category = (searchParams.get('category') || 'EMPLOYEES').toUpperCase();
@@ -250,14 +257,9 @@ export async function GET(req: NextRequest) {
 
       const headers = Object.keys(rows[0]);
       const csvLines = [
-        headers.join(','),
+        headers.map((h) => sanitizeCsvCell(h)).join(','),
         ...rows.map((row) =>
-          headers
-            .map((h) => {
-              const val = String(row[h] ?? '').replace(/"/g, '""');
-              return `"${val}"`;
-            })
-            .join(',')
+          headers.map((h) => sanitizeCsvCell(row[h])).join(',')
         ),
       ];
 
@@ -276,7 +278,7 @@ export async function GET(req: NextRequest) {
       count: rows.length,
       rows,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to generate HRM report');
   }
 }

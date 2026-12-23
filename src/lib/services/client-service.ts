@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma, getClientLookup, getEmployeeLookup, resolveClientObjectId, resolveEmployeeObjectId } from '@/lib/prisma';
 import { generateClientId } from '@/lib/id-generator';
@@ -53,7 +54,7 @@ export async function findExistingClient(query: ClientDeduplicationQuery) {
     where: { OR: conditions },
     include: {
       user: { select: { email: true, isActive: true } },
-      _count: { select: { employees: true, deals: true } },
+      _count: { select: { employees: true, tasks: true } },
     },
   });
 }
@@ -69,7 +70,7 @@ export async function createClient(
   const numPart = newClientId.replace(/\D/g, '');
   const clientEmail = (data.email?.trim().toLowerCase()) || `client.${numPart}@growthindia.in`;
   const clientMobile = data.mobile?.trim() || '0000000000';
-  const generatedPassword = data.customPassword || `Client#${Math.floor(1000 + Math.random() * 9000)}`;
+  const generatedPassword = data.customPassword || `${crypto.randomBytes(9).toString('base64url')}!C1`;
   const hashedPassword = await bcrypt.hash(generatedPassword, 10);
 
   // Ensure CLIENT role exists

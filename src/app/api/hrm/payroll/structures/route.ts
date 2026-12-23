@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { canManageSalaryStructure } from '@/lib/rbac';
+import { canManageSalaryStructure, isAdmin, hasAdminPermission } from '@/lib/rbac';
+import { requireClientOrAdmin, requireAdminAccess, sanitizeError } from '@/lib/api-guard';
+import { checkModuleAccess } from '@/lib/tenant';
 import { prisma } from '@/lib/prisma';
 import { logAuditEvent } from '@/lib/audit';
 import { getSalaryComponents, getSalaryStructures } from '@/services/hrm/payroll.service';
@@ -11,6 +13,8 @@ export async function GET(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'payroll_admin');
+    if (forbidden) return forbidden;
 
     const [components, structures] = await Promise.all([
       getSalaryComponents(),
@@ -22,8 +26,8 @@ export async function GET(req: NextRequest) {
       components,
       structures,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to fetch salary structures');
   }
 }
 
@@ -37,6 +41,11 @@ export async function POST(req: NextRequest) {
     if (!canManageSalaryStructure(user.role)) {
       return NextResponse.json({ error: 'Forbidden: Insufficient privileges' }, { status: 403 });
     }
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'payroll_admin')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'payroll_admin'" }, { status: 403 });
+    }
+    const modForbidden = checkModuleAccess(user, 'HRM');
+    if (modForbidden) return modForbidden;
 
     const body = await req.json();
 
@@ -133,9 +142,8 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canManageSalaryStructure(user.role)) {
-      return NextResponse.json({ error: 'Forbidden: Insufficient privileges' }, { status: 403 });
-    }
+    const forbidden = requireAdminAccess(user, 'payroll_admin');
+    if (forbidden) return forbidden;
 
     const body = await req.json();
     if (!body.id) {

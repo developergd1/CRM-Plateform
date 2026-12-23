@@ -87,6 +87,8 @@ export const HrmPayrollView: React.FC<HrmPayrollViewProps> = ({ onNavigate }) =>
   // Filter & Search
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPayslip, setSelectedPayslip] = useState<any | null>(null);
+  const [excActionModal, setExcActionModal] = useState<{ id: string; action: 'RESOLVE' | 'WAIVE' } | null>(null);
+  const [excNotesInput, setExcNotesInput] = useState('');
 
   // New Period Modal
   const [showNewPeriodModal, setShowNewPeriodModal] = useState(false);
@@ -448,8 +450,16 @@ export const HrmPayrollView: React.FC<HrmPayrollViewProps> = ({ onNavigate }) =>
   };
 
   const handleResolveException = async (excId: string, action: 'RESOLVE' | 'WAIVE') => {
-    const resolution = prompt(action === 'RESOLVE' ? 'Enter resolution notes:' : 'Enter reason for waiving this exception:');
-    if (!resolution) return;
+    setExcActionModal({ id: excId, action });
+    setExcNotesInput('');
+  };
+
+  const submitExceptionAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!excActionModal || !excNotesInput.trim()) return;
+    const { id: excId, action } = excActionModal;
+    const resolution = excNotesInput.trim();
+    setExcActionModal(null);
 
     try {
       setProcessing(true);
@@ -461,6 +471,9 @@ export const HrmPayrollView: React.FC<HrmPayrollViewProps> = ({ onNavigate }) =>
       if (res.ok) {
         setSuccessMessage(`Exception ${action === 'RESOLVE' ? 'resolved' : 'waived'}`);
         if (selectedPeriod) await loadPeriodDetail(selectedPeriod.id);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setErrorMessage(err.error || 'Failed to update exception');
       }
     } catch (err) {
       console.error(err);
@@ -1388,7 +1401,7 @@ export const HrmPayrollView: React.FC<HrmPayrollViewProps> = ({ onNavigate }) =>
                 {adjustments.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-6 text-center text-slate-400">
-                      No controlled adjustments recorded. Click "Add Adjustment" above.
+                      No controlled adjustments recorded. Click &quot;Add Adjustment&quot; above.
                     </td>
                   </tr>
                 ) : (
@@ -2576,6 +2589,45 @@ export const HrmPayrollView: React.FC<HrmPayrollViewProps> = ({ onNavigate }) =>
               <button type="button" onClick={() => setShowPolicyModal(false)} className="px-4 py-2 text-slate-600 font-bold text-xs cursor-pointer">Cancel</button>
               <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0D9488] text-white rounded-xl font-bold text-xs cursor-pointer">
                 Save Policy
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {excActionModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <form onSubmit={submitExceptionAction} className="bg-white border border-[#E2E8F0] rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl">
+            <h3 className="text-sm font-black text-slate-900">
+              {excActionModal.action === 'RESOLVE' ? 'Resolve Payroll Exception' : 'Waive Payroll Exception'}
+            </h3>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {excActionModal.action === 'RESOLVE' ? 'Resolution Notes *' : 'Waiver Justification *'}
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={excNotesInput}
+                onChange={(e) => setExcNotesInput(e.target.value)}
+                placeholder="Enter auditable notes..."
+                className="w-full px-3 py-2 border border-[#E2E8F0] rounded-xl text-xs focus:border-[#0D9488] outline-hidden"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setExcActionModal(null)}
+                className="px-4 py-2 text-slate-600 font-bold text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={processing || !excNotesInput.trim()}
+                className="px-4 py-2 bg-[#0D9488] text-white rounded-xl font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                Confirm {excActionModal.action === 'RESOLVE' ? 'Resolve' : 'Waive'}
               </button>
             </div>
           </form>

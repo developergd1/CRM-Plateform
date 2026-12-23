@@ -12,6 +12,13 @@ import { getEffectiveStatutoryRule } from './statutory.service';
 import { getHrmConfiguration } from './config.service';
 import { scanPayrollPeriodExceptions } from './exception.service';
 import { syncAutoAbsentAttendance, getClientAttendancePolicy } from './attendance-sync.service';
+import {
+  countScheduledWorkDaysInMonth,
+  calculateStructureEarnings,
+  calculateTdsDeduction,
+  getIndianFyMonthsRemaining,
+} from '@/lib/payroll-calculator';
+import { getHolidays } from '@/lib/services/ems-service';
 
 /**
  * Utility to convert numbers to Indian Rupee Words for official payslips
@@ -468,13 +475,22 @@ export async function processPayrollPeriod(
     month: period.month,
   });
 
-  // Load tenant configuration policies
-  const [config, attendancePolicy] = await Promise.all([
-    getHrmConfiguration(period.clientId || tenantClientId),
-    getClientAttendancePolicy(period.clientId || tenantClientId),
+  // Load tenant configuration policies & holidays
+  const effectiveClientId = period.clientId || tenantClientId;
+  const [config, attendancePolicy, orgHolidays] = await Promise.all([
+    getHrmConfiguration(effectiveClientId),
+    getClientAttendancePolicy(effectiveClientId),
+    getHolidays({ year: period.year, clientId: effectiveClientId || undefined }),
   ]);
   const workingDays = config.workingDaysPerMonth || 26;
   const calendarDays = new Date(period.year, period.month, 0).getDate();
+  const holidayDates = new Set(orgHolidays.map((h) => h.date));
+  const scheduledPayableDays = countScheduledWorkDaysInMonth(
+    period.year,
+    period.month,
+    attendancePolicy.workDays,
+    holidayDates
+  );
 
   // Scope employees to tenant organization if applicable
   const employeeWhere: any = {
@@ -540,7 +556,7 @@ export async function processPayrollPeriod(
     const emp = assign.employee;
     if (!emp || emp.status !== 'ACTIVE') continue;
 
-    // Resolve salary assignment effective for this period
+    // Resolve salary assignment effective for this period (with configured structure components)
     const effectiveAssignment = await prisma.employeeSalaryAssignment.findFirst({
       where: {
         employeeId: emp.id,
@@ -549,6 +565,16 @@ export async function processPayrollPeriod(
           { effectiveTo: null },
           { effectiveTo: { gte: period.startDate } },
         ],
+      },
+      include: {
+        structure: {
+          include: {
+            components: {
+              include: { component: true },
+              orderBy: { component: { calculationPriority: 'asc' } },
+            },
+          },
+        },
       },
       orderBy: [{ effectiveFrom: 'desc' }, { version: 'desc' }],
     }) || assign;
@@ -582,7 +608,7 @@ export async function processPayrollPeriod(
       },
     });
     const hasWorkedAttendance = attendanceRecords.some((a) =>
-      ['PRESENT', 'LATE', 'FULL_DAY', 'EARLY_EXIT', 'HALF_DAY', 'ON_LEAVE'].includes(a.status)
+      ['PRESENT', 'LATE', 'FULL_DAY', 'EARLY_EXIT', 'HALF_DAY', 'ON_LEAVE', 'WFH'].includes(a.status)
     );
     const paidLeavesCount = await prisma.leaveRequest.count({
       where: {
@@ -597,50 +623,52 @@ export async function processPayrollPeriod(
     // 1. Loss of Pay (LOP) based on configured LOP policy & real attendance
     const isZeroAttendance = !hasWorkedAttendance && paidLeavesCount === 0;
     let lopDays = await calculateEmployeeLopDays(emp.id, period.month, period.year);
+    const policyDaysForPeriod =
+      config.lopPolicy === 'CALENDAR_DAYS'
+        ? calendarDays
+        : config.lopPolicy === 'PAYABLE_DAYS'
+        ? scheduledPayableDays
+        : workingDays;
+
     if (isZeroAttendance && attendancePolicy.holdZeroAttendancePay) {
-      // Zero attendance & zero paid leaves in the entire period -> full month LOP (₹0 base salary, HOLD pay release)
-      lopDays = workingDays;
+      // Zero attendance & zero paid leaves in the entire period -> full period LOP (₹0 base salary, HOLD pay release)
+      lopDays = policyDaysForPeriod;
     }
 
-    let perDayRate = baseMonthly / workingDays;
-    let lopDeduction = 0;
-
-    if (lopDays >= workingDays) {
-      lopDeduction = baseMonthly;
-    } else if (config.lopPolicy === 'CALENDAR_DAYS') {
-      perDayRate = baseMonthly / calendarDays;
-      lopDeduction = Math.round(perDayRate * lopDays);
-    } else if (config.lopPolicy === 'PAYABLE_DAYS') {
-      const scheduledPayableDays = Math.max(1, calendarDays - 4); // accounting for weekends
-      perDayRate = baseMonthly / scheduledPayableDays;
-      lopDeduction = Math.round(perDayRate * lopDays);
-    } else {
-      lopDeduction = Math.round(perDayRate * lopDays);
-    }
+    const perDayRate = baseMonthly / policyDaysForPeriod;
+    const lopDeduction =
+      lopDays >= policyDaysForPeriod ? baseMonthly : Math.round(perDayRate * lopDays);
 
     const adjustedGross = Math.max(0, baseMonthly - lopDeduction);
 
-    // 2. Base Earnings components (Basic, HRA, Special Allowance - Auto or Custom)
+    // 2. Base Earnings components (Custom override OR configured SalaryStructure components)
     let basicAmount: number;
     let hraAmount: number;
     let specialAllowance: number;
+    let earningsList: Array<{ code: string; name: string; amount: number }>;
 
     if (customCfg?.earningsMode === 'CUSTOM' && customCfg.basicAmount !== undefined) {
       const scaleFactor = baseMonthly > 0 ? adjustedGross / baseMonthly : 1;
       basicAmount = Math.round((Number(customCfg.basicAmount) || 0) * scaleFactor);
       hraAmount = Math.round((Number(customCfg.hraAmount) || 0) * scaleFactor);
       specialAllowance = Math.max(0, adjustedGross - (basicAmount + hraAmount));
+      earningsList = [
+        { code: 'BASIC', name: 'Basic Salary', amount: basicAmount },
+        { code: 'HRA', name: 'House Rent Allowance', amount: hraAmount },
+        { code: 'SPECIAL_ALLOWANCE', name: 'Special Allowance', amount: specialAllowance },
+      ];
     } else {
-      basicAmount = Math.round(adjustedGross * 0.5);
-      hraAmount = Math.round(basicAmount * 0.4);
-      specialAllowance = Math.max(0, adjustedGross - (basicAmount + hraAmount));
+      const structureComponents = (effectiveAssignment as any)?.structure?.components || [];
+      const evaluated = calculateStructureEarnings({
+        adjustedGross,
+        baseMonthly,
+        components: structureComponents,
+      });
+      basicAmount = evaluated.basicAmount;
+      hraAmount = evaluated.hraAmount;
+      specialAllowance = evaluated.specialAllowance;
+      earningsList = evaluated.earningsList;
     }
-
-    const earningsList: Array<{ code: string; name: string; amount: number }> = [
-      { code: 'BASIC', name: 'Basic Salary', amount: basicAmount },
-      { code: 'HRA', name: 'House Rent Allowance', amount: hraAmount },
-      { code: 'SPECIAL_ALLOWANCE', name: 'Special Allowance', amount: specialAllowance },
-    ];
 
     // 3. Overtime computation from EMS Attendance
     const totalOvertimeMinutes = attendanceRecords.reduce((sum, a) => sum + (a.overtimeMinutes || 0), 0);
@@ -656,10 +684,12 @@ export async function processPayrollPeriod(
     }
 
     // 4. Approved Adjustments (Bonus, Incentive, Arrears, etc.)
+    const genericPeriodCode = `PAY-${period.year}-${monthStr}`;
+    const periodCodeCandidates = Array.from(new Set([period.periodCode, genericPeriodCode]));
     const approvedAdjustments = await prisma.payrollAdjustment.findMany({
       where: {
         employeeId: emp.id,
-        effectivePeriodCode: period.periodCode,
+        effectivePeriodCode: { in: periodCodeCandidates },
         status: 'APPROVED',
       },
     });
@@ -726,44 +756,43 @@ export async function processPayrollPeriod(
       esiEmployer = Math.ceil(totalGrossEarnings * ((esiRule.employerRate || 3.25) / 100));
     }
 
-    // TDS Deduction (Manual override vs Section 115BAC New Tax Regime Annualized Slabs)
+    // TDS Deduction (Manual override vs DB StatutoryRule with Indian FY YTD calculation)
     let tdsAmount = 0;
     if (customCfg?.tdsOption === 'EXEMPT') {
       tdsAmount = 0;
     } else if (customCfg?.tdsOption === 'CUSTOM' && customCfg.tdsAmount !== undefined) {
       tdsAmount = Number(customCfg.tdsAmount) || 0;
     } else if (tdsRule && tdsRule.isActive) {
-      if (tdsRule.rateType === 'FIXED') {
-        tdsAmount = Math.round(tdsRule.employeeRate);
-      } else {
-        const annualGross = totalGrossEarnings * 12;
-        const standardDeduction = 75000;
-        const taxableIncome = Math.max(0, annualGross - standardDeduction);
-        // Section 87A Rebate: Zero tax up to ₹12,00,000 taxable income under New Tax Regime
-        if (taxableIncome > 1200000) {
-          let annualTax = 0;
-          if (taxableIncome > 2400000) {
-            annualTax += (taxableIncome - 2400000) * 0.30;
-          }
-          if (taxableIncome > 2000000) {
-            annualTax += (Math.min(taxableIncome, 2400000) - 2000000) * 0.25;
-          }
-          if (taxableIncome > 1600000) {
-            annualTax += (Math.min(taxableIncome, 2000000) - 1600000) * 0.20;
-          }
-          if (taxableIncome > 1200000) {
-            annualTax += (Math.min(taxableIncome, 1600000) - 1200000) * 0.15;
-          }
-          annualTax += 400000 * 0.05 + 400000 * 0.10; // Slabs: 4L-8L @ 5% + 8L-12L @ 10%
-          // Section 87A Marginal Relief: tax before cess cannot exceed income exceeding ₹12,00,000
-          const excessOver12L = taxableIncome - 1200000;
-          if (annualTax > excessOver12L) {
-            annualTax = excessOver12L;
-          }
-          const totalTaxWithCess = annualTax * 1.04; // 4% Health & Education Cess
-          tdsAmount = Math.round(totalTaxWithCess / 12);
-        }
-      }
+      const fyStartYear = period.month >= 4 ? period.year : period.year - 1;
+      const priorFyRecords = await prisma.payrollRecord.findMany({
+        where: {
+          employeeId: emp.id,
+          periodId: { not: periodId },
+          status: { in: ['PROCESSED', 'FINALIZED'] },
+          period: {
+            OR: [
+              ...(period.month >= 4
+                ? [{ year: fyStartYear, month: { gte: 4, lt: period.month } }]
+                : [
+                    { year: fyStartYear, month: { gte: 4 } },
+                    { year: period.year, month: { lt: period.month } },
+                  ]),
+            ],
+          },
+        },
+        select: { totalEarnings: true, tds: true },
+      });
+      const priorTaxableIncomeYtd = priorFyRecords.reduce((s, r) => s + (r.totalEarnings || 0), 0);
+      const priorTdsPaidYtd = priorFyRecords.reduce((s, r) => s + (r.tds || 0), 0);
+      const remainingMonthsInFy = getIndianFyMonthsRemaining(period.month);
+
+      tdsAmount = calculateTdsDeduction({
+        totalGrossEarnings,
+        tdsRule,
+        remainingMonthsInFy,
+        priorTaxableIncomeYtd,
+        priorTdsPaidYtd,
+      });
     }
 
     // PT Deduction (Manual override vs Automatic)
@@ -837,11 +866,12 @@ export async function processPayrollPeriod(
 
     const totalDeductions = deductionsList.reduce((sum, d) => sum + d.amount, 0);
 
-    // 6. Approved Expense Reimbursements
+    // 6. Approved Expense Reimbursements within or prior to this period endDate
     const approvedReimbursements = await prisma.reimbursementClaim.findMany({
       where: {
         employeeId: emp.id,
         status: 'APPROVED',
+        claimDate: { lte: period.endDate },
       },
     });
     const totalReimb = approvedReimbursements.reduce((sum, r) => sum + r.amount, 0);
@@ -1030,8 +1060,16 @@ export async function finalizePayrollPeriod(
     },
   });
 
+    // Enforce approval & finalization governance gate
   if (!period) throw new Error('Payroll period not found');
   if (period.status === 'FINALIZED') throw new Error('Period is already finalized and permanently locked');
+  if (period.status === 'DRAFT') {
+    throw new Error('Cannot finalize a DRAFT payroll period. Process payroll first.');
+  }
+  const hrmConfig = await getHrmConfiguration(period.clientId);
+  if (hrmConfig.requireAdminSignoffForPayroll && period.status !== 'APPROVED') {
+    throw new Error('Cannot finalize payroll before Administrator approval sign-off (period status must be APPROVED).');
+  }
 
   // Finalization Exception gate
   const blockingExceptions = await prisma.payrollException.count({
@@ -1048,62 +1086,67 @@ export async function finalizePayrollPeriod(
     );
   }
 
-  // Generate payslips & lock reimbursements/adjustments
-  for (const record of period.payrollRecords) {
+  // Pre-generate payslip numbers outside/before transaction to prevent write-lock contention
+  const payableRecords = period.payrollRecords.filter((r) => r.status !== 'HOLD' && r.netPay > 0);
+  const payslipEntries: Array<{ record: (typeof period.payrollRecords)[number]; payslipNumber: string; token: string; words: string }> = [];
+  for (const record of payableRecords) {
     const payslipNumber = await generatePayslipNumber(period.year, period.month);
     const token = crypto.randomBytes(24).toString('hex');
     const words = numberToWordsINR(record.netPay);
+    payslipEntries.push({ record, payslipNumber, token, words });
+  }
 
-    await prisma.payslip.upsert({
-      where: { payrollRecordId: record.id },
-      create: {
-        payslipNumber,
-        payrollRecordId: record.id,
-        employeeId: record.employeeId,
-        periodCode: period.periodCode,
-        grossEarnings: record.totalEarnings,
-        totalDeductions: record.totalDeductions,
-        netSalary: record.netPay,
-        netSalaryWords: words,
-        isPublished: true,
-        downloadToken: token,
-      },
-      update: {
-        grossEarnings: record.totalEarnings,
-        totalDeductions: record.totalDeductions,
-        netSalary: record.netPay,
-        netSalaryWords: words,
-        isPublished: true,
-      },
-    });
+  const genericPeriodCode = `PAY-${period.year}-${String(period.month).padStart(2, '0')}`;
+  const periodCodeCandidates = Array.from(new Set([period.periodCode, genericPeriodCode]));
 
-    // Only settle reimbursements, adjustments, and loan EMIs when salary was actually processed & payable (not HOLD / ₹0)
-    if (record.status !== 'HOLD' && record.netPay > 0) {
-      // Mark approved reimbursements as PAID
-      await prisma.reimbursementClaim.updateMany({
-        where: { employeeId: record.employeeId, status: 'APPROVED' },
+  // Atomically publish payslips, settle reimbursements/adjustments/loans, and lock period
+  const finalized = await prisma.$transaction(async (tx) => {
+    for (const { record, payslipNumber, token, words } of payslipEntries) {
+      await tx.payslip.upsert({
+        where: { payrollRecordId: record.id },
+        create: {
+          payslipNumber,
+          payrollRecordId: record.id,
+          employeeId: record.employeeId,
+          periodCode: period.periodCode,
+          grossEarnings: record.totalEarnings,
+          totalDeductions: record.totalDeductions,
+          netSalary: record.netPay,
+          netSalaryWords: words,
+          isPublished: true,
+          downloadToken: token,
+        },
+        update: {
+          grossEarnings: record.totalEarnings,
+          totalDeductions: record.totalDeductions,
+          netSalary: record.netPay,
+          netSalaryWords: words,
+          isPublished: true,
+        },
+      });
+
+      await tx.reimbursementClaim.updateMany({
+        where: { employeeId: record.employeeId, status: 'APPROVED', claimDate: { lte: period.endDate } },
         data: { status: 'PAID' },
       });
 
-      // Mark adjustments as PROCESSED
-      await prisma.payrollAdjustment.updateMany({
+      await tx.payrollAdjustment.updateMany({
         where: {
           employeeId: record.employeeId,
-          effectivePeriodCode: period.periodCode,
+          effectivePeriodCode: { in: periodCodeCandidates },
           status: 'APPROVED',
         },
         data: { status: 'PROCESSED' },
       });
 
-      // Record Loan EMI repayment and close loan when balance reaches 0
-      const activeLoans = await prisma.employeeLoan.findMany({
+      const activeLoans = await tx.employeeLoan.findMany({
         where: { employeeId: record.employeeId, status: 'ACTIVE' },
       });
       for (const loan of activeLoans) {
         if (loan.remainingBalance > 0) {
           const emiPaid = Math.min(loan.monthlyEmi, loan.remainingBalance);
           const newRemaining = Math.max(0, loan.remainingBalance - emiPaid);
-          await prisma.employeeLoan.update({
+          await tx.employeeLoan.update({
             where: { id: loan.id },
             data: {
               remainingBalance: newRemaining,
@@ -1114,25 +1157,27 @@ export async function finalizePayrollPeriod(
         }
       }
     }
-  }
 
-  const finalized = await prisma.payrollPeriod.update({
-    where: { id: periodId },
-    data: {
-      status: 'FINALIZED',
-      finalizedAt: new Date(),
-      finalizedById: user.id,
-    },
-  });
+    const finPeriod = await tx.payrollPeriod.update({
+      where: { id: periodId },
+      data: {
+        status: 'FINALIZED',
+        finalizedAt: new Date(),
+        finalizedById: user.id,
+      },
+    });
 
-  await prisma.payrollApprovalLog.create({
-    data: {
-      periodId,
-      action: 'FINALIZED',
-      actorId: user.id,
-      actorName: user.fullName || 'Super Administrator',
-      remarks: 'Permanently locked and finalized payroll. Payslips published and disbursements recorded.',
-    },
+    await tx.payrollApprovalLog.create({
+      data: {
+        periodId,
+        action: 'FINALIZED',
+        actorId: user.id,
+        actorName: user.fullName || 'Super Administrator',
+        remarks: `Permanently locked and finalized payroll. Published ${payslipEntries.length} payslip(s); blocked ${(period.payrollRecords.length - payslipEntries.length)} HOLD/zero record(s).`,
+      },
+    });
+
+    return finPeriod;
   });
 
   return {

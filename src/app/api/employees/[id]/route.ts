@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma, getEmployeeLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { isAdminOrHR } from '@/lib/rbac';
+import { isAdminOrHR, hasAdminPermission } from '@/lib/rbac';
 import { logAuditEvent, maskPAN } from '@/lib/audit';
 import { archiveEmployee } from '@/lib/services/ems-service';
 
@@ -411,6 +411,12 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     if (!isAdmin && !isOwnerClient) {
       return NextResponse.json(
         { error: 'Permission denied. You are not authorized to archive this employee.' },
+        { status: 403 }
+      );
+    }
+    if (isAdmin && !hasAdminPermission(user, 'employees')) {
+      return NextResponse.json(
+        { error: "Forbidden: Missing delegated permission 'employees'" },
         { status: 403 }
       );
     }

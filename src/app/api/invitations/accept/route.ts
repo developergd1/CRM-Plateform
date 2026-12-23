@@ -1,19 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { createToken, AUTH_COOKIE_NAME, invalidateSessionUserCache } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { isStrongPassword, sanitizeError } from '@/lib/api-guard';
+
+const INVITATION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
   try {
-    const { token, password, confirmPassword } = await req.json();
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`invite-accept:${ip}`, 15, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many requests. Please wait ${rate.retryAfterSeconds} seconds.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
 
-    if (!token) {
+    const body = await req.json().catch(() => ({}));
+    const { token, password, confirmPassword } = body;
+
+    if (!token || typeof token !== 'string') {
       return NextResponse.json({ error: 'Invitation token is required' }, { status: 400 });
     }
 
-    if (!password || password.length < 6) {
-      return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 });
+    if (!isStrongPassword(password)) {
+      return NextResponse.json({ error: 'Password must be between 8 and 128 characters' }, { status: 400 });
     }
 
     if (password !== confirmPassword) {
@@ -42,119 +57,130 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    // Enforce 7-day invitation expiration
+    if (Date.now() - new Date(invitation.updatedAt).getTime() > INVITATION_MAX_AGE_MS) {
+      return NextResponse.json(
+        { error: 'This invitation link has expired. Please request a fresh invitation link.' },
+        { status: 410 }
+      );
+    }
 
-    // Determine target role
+    const cleanEmail = invitation.email.toLowerCase().trim();
+
+    // CRITICAL SECURITY RULE: Never overwrite or hijack an existing user account via invitation acceptance!
+    const existingUser = await prisma.user.findUnique({
+      where: { email: cleanEmail },
+      select: { id: true },
+    });
+
+    if (existingUser) {
+      return NextResponse.json(
+        {
+          error: 'An account with this email address already exists. Invitation links cannot overwrite existing accounts.',
+        },
+        { status: 409 }
+      );
+    }
+
+    // Atomic single-use claim before creating user
+    const claimResult = await prisma.accountInvitation.updateMany({
+      where: {
+        id: invitation.id,
+        status: 'ACTIVE',
+      },
+      data: {
+        status: 'ACCEPTED',
+        acceptedAt: new Date(),
+      },
+    });
+
+    if (claimResult.count === 0) {
+      return NextResponse.json(
+        { error: 'This invitation has already been claimed or revoked.' },
+        { status: 410 }
+      );
+    }
+
     const targetRoleName = invitation.inviterRole === 'ADMIN' ? 'ADMIN' : 'CLIENT';
     const roleRecord = await prisma.role.findFirst({
       where: { name: targetRoleName },
     });
 
     if (!roleRecord) {
+      await prisma.accountInvitation.update({
+        where: { id: invitation.id },
+        data: { status: 'ACTIVE', acceptedAt: null },
+      });
       return NextResponse.json({ error: `System role ${targetRoleName} not initialized.` }, { status: 500 });
     }
 
-    // Check if user already exists
-    let user = await prisma.user.findUnique({
-      where: { email: invitation.email.toLowerCase() },
-      include: { role: true, employeeProfile: true },
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    const user = await prisma.user.create({
+      data: {
+        email: cleanEmail,
+        passwordHash,
+        roleId: roleRecord.id,
+        isActive: true,
+        isSuspended: false,
+        isDelegated: true,
+        parentUserId: invitation.inviterUserId,
+        parentClientId: invitation.clientId || null,
+        delegatedPermissions: invitation.permissions,
+        invitationId: invitation.id,
+        lastLoginAt: new Date(),
+      },
+      include: { role: true },
     });
 
-    if (user) {
-      // Update existing user with new delegated credentials and links
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          passwordHash,
-          roleId: roleRecord.id,
-          isActive: true,
-          isSuspended: false,
-          isDelegated: true,
-          parentUserId: invitation.inviterUserId,
-          parentClientId: invitation.clientId || null,
-          delegatedPermissions: invitation.permissions,
-          invitationId: invitation.id,
-          lastLoginAt: new Date(),
-        },
-        include: { role: true, employeeProfile: true },
-      });
-    } else {
-      // Create new delegated user
-      user = await prisma.user.create({
-        data: {
-          email: invitation.email.toLowerCase(),
-          passwordHash,
-          roleId: roleRecord.id,
-          isActive: true,
-          isSuspended: false,
-          isDelegated: true,
-          parentUserId: invitation.inviterUserId,
-          parentClientId: invitation.clientId || null,
-          delegatedPermissions: invitation.permissions,
-          invitationId: invitation.id,
-          lastLoginAt: new Date(),
-        },
-        include: { role: true, employeeProfile: true },
-      });
-
-      // Ensure delegated employee profile exists for Admin invitation
-      if (invitation.inviterRole === 'ADMIN') {
-        const count = await prisma.employee.count();
-        const empCode = `GI-DLG-${String(count + 1).padStart(4, '0')}`;
-        await prisma.employee.create({
-          data: {
-            employeeId: empCode,
-            userId: user.id,
-            fullName: invitation.name,
-            phone: `+91 ${Math.floor(6000000000 + Math.random() * 3999999999)}`,
-            personalEmail: invitation.email.toLowerCase(),
-            designation: invitation.designation || 'Delegated Admin Associate',
-            departmentName: 'Shared Administration',
-            jobLocation: 'Headquarters',
-            status: 'ACTIVE',
-            createdBy: 'INVITATION_FLOW',
-          },
-        });
-      }
-    }
-
-    // Determine delegated employee identity to ensure clean separation
     let delegatedEmpCode = 'SHARED-USER';
     if (invitation.inviterRole === 'ADMIN') {
-      if (user.employeeProfile && user.employeeProfile.employeeId.startsWith('GI-DLG-')) {
-        delegatedEmpCode = user.employeeProfile.employeeId;
-      } else if (!user.employeeProfile) {
-        const count = await prisma.employee.count();
-        delegatedEmpCode = `GI-DLG-${String(count + 1).padStart(4, '0')}`;
-      } else {
-        delegatedEmpCode = `GI-DLG-${user.id.slice(-4).toUpperCase()}`;
-      }
+      const empCode = `GI-DLG-${user.id.slice(-6).toUpperCase()}`;
+      delegatedEmpCode = empCode;
+      await prisma.employee.create({
+        data: {
+          employeeId: empCode,
+          userId: user.id,
+          fullName: invitation.name,
+          phone: `+91 9${Math.floor(100000000 + Math.random() * 899999999)}`,
+          personalEmail: cleanEmail,
+          designation: invitation.designation || 'Delegated Admin Associate',
+          departmentName: 'Shared Administration',
+          jobLocation: 'Headquarters',
+          status: 'ACTIVE',
+          createdBy: 'INVITATION_FLOW',
+        },
+      });
     } else {
       delegatedEmpCode = invitation.clientId || 'CLIENT-DELEGATED';
     }
 
-    // Mark invitation record as accepted
     await prisma.accountInvitation.update({
       where: { id: invitation.id },
-      data: {
-        acceptedAt: new Date(),
-        acceptedUserId: user.id,
-        status: 'ACCEPTED',
-      },
+      data: { acceptedUserId: user.id },
     });
 
     invalidateSessionUserCache();
 
-    // Generate JWT token with isolated delegated employee ID
+    const sessionJti = crypto.randomUUID();
+    await prisma.activeUserSession.create({
+      data: {
+        userId: user.id,
+        sessionToken: sessionJti,
+        ipAddress: ip,
+        userAgent: req.headers.get('user-agent') || 'Unknown',
+        isValid: true,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    }).catch(() => {});
+
     const jwtToken = createToken({
       userId: user.id,
       email: user.email,
       role: roleRecord.name,
       employeeId: delegatedEmpCode,
+      jti: sessionJti,
     });
-
-    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
-    const userAgent = req.headers.get('user-agent') || 'Unknown';
 
     await logAuditEvent({
       actorUserId: user.id,
@@ -162,13 +188,13 @@ export async function POST(req: NextRequest) {
       action: 'DELEGATED_ACCOUNT_INVITATION_ACCEPTED',
       entityType: 'AUTH',
       entityId: invitation.id,
-      reason: `Account activated for invited user: ${invitation.email}`,
+      reason: `Account activated for invited user`,
       ipAddress: ip,
-      userAgent,
+      userAgent: req.headers.get('user-agent') || 'Unknown',
       status: 'SUCCESS',
     });
 
-    const redirectTo = invitation.inviterRole === 'ADMIN' ? '/growthIndia' : '/';
+    const redirectTo = invitation.inviterRole === 'ADMIN' ? '/growthIndia' : '/client';
 
     const response = NextResponse.json({
       success: true,
@@ -195,7 +221,6 @@ export async function POST(req: NextRequest) {
 
     return response;
   } catch (error: any) {
-    console.error('Accept invitation error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return sanitizeError(error, 'Failed to accept invitation');
   }
 }

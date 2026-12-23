@@ -22,6 +22,7 @@ interface HrmShiftsViewProps {
 
 export const HrmShiftsView: React.FC<HrmShiftsViewProps> = ({ currentTenant }) => {
   const [shifts, setShifts] = useState<HrmShift[]>([]);
+  const [timesheets, setTimesheets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
 
@@ -30,13 +31,22 @@ export const HrmShiftsView: React.FC<HrmShiftsViewProps> = ({ currentTenant }) =
   const [endTime, setEndTime] = useState('06:30 PM');
   const [graceMinutes, setGraceMinutes] = useState(15);
 
+  const currentMonthCode = new Date().toISOString().slice(0, 7);
+
   const fetchShifts = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/hrm/shifts?tenantId=${currentTenant.id}`);
-      if (res.ok) {
-        const data = await res.json();
+      const [shiftsRes, tsRes] = await Promise.all([
+        fetch(`/api/hrm/shifts?tenantId=${currentTenant.id}`),
+        fetch(`/api/workforce/timesheets?periodType=MONTHLY&period=${currentMonthCode}`),
+      ]);
+      if (shiftsRes.ok) {
+        const data = await shiftsRes.json();
         setShifts(data.shifts || []);
+      }
+      if (tsRes.ok) {
+        const tsData = await tsRes.json();
+        setTimesheets(tsData.timesheets || []);
       }
     } catch (err) {
       console.error(err);
@@ -142,17 +152,18 @@ export const HrmShiftsView: React.FC<HrmShiftsViewProps> = ({ currentTenant }) =
       </div>
 
       {/* Timesheet Summary Table */}
+      {/* Live Timesheet Summary synced from /api/workforce/timesheets */}
       <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xs space-y-0">
         <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-[#0D9488]" />
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Current Weekly Timesheets</h3>
-              <p className="text-[11px] text-slate-400">Timesheets track project/task hours; attendance tracks biometric presence.</p>
+              <h3 className="text-sm font-bold text-slate-900">Monthly Timesheets ({currentMonthCode})</h3>
+              <p className="text-[11px] text-slate-400">Live aggregated hours computed from biometric & portal punches.</p>
             </div>
           </div>
           <span className="text-xs font-mono text-[#0D9488] font-bold bg-[#0D9488]/10 px-2.5 py-1 rounded-lg border border-[#0D9488]/20">
-            Week 38 (2026)
+            {timesheets.length} Record(s)
           </span>
         </div>
 
@@ -161,58 +172,49 @@ export const HrmShiftsView: React.FC<HrmShiftsViewProps> = ({ currentTenant }) =
             <thead className="bg-[#F0FDFA] border-b border-[#E2E8F0] text-[10px] uppercase font-bold text-slate-500">
               <tr>
                 <th className="px-6 py-3">Employee</th>
-                <th className="px-6 py-3">Mon</th>
-                <th className="px-6 py-3">Tue</th>
-                <th className="px-6 py-3">Wed</th>
-                <th className="px-6 py-3">Thu</th>
-                <th className="px-6 py-3">Fri</th>
-                <th className="px-6 py-3 text-right">Total Duration</th>
-                <th className="px-6 py-3 text-center">Approval</th>
+                <th className="px-6 py-3">Department</th>
+                <th className="px-6 py-3 text-right">Days Present</th>
+                <th className="px-6 py-3 text-right">Scheduled Hrs</th>
+                <th className="px-6 py-3 text-right">Overtime Hrs</th>
+                <th className="px-6 py-3 text-right">Total Worked</th>
+                <th className="px-6 py-3 text-center">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-mono">
-              <tr className="hover:bg-[#F0FDFA]/60">
-                <td className="px-6 py-3.5 font-sans font-bold text-slate-900">Aarav Sharma</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.5h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.2h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.4h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.0h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.5h</td>
-                <td className="px-6 py-3.5 text-right font-bold text-[#0D9488]">46.6 hrs</td>
-                <td className="px-6 py-3.5 text-center">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    APPROVED
-                  </span>
-                </td>
-              </tr>
-              <tr className="hover:bg-[#F0FDFA]/60">
-                <td className="px-6 py-3.5 font-sans font-bold text-slate-900">Neha Gupta</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.0h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.1h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">8.9h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.0h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.0h</td>
-                <td className="px-6 py-3.5 text-right font-bold text-[#0D9488]">45.0 hrs</td>
-                <td className="px-6 py-3.5 text-center">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    APPROVED
-                  </span>
-                </td>
-              </tr>
-              <tr className="hover:bg-[#F0FDFA]/60">
-                <td className="px-6 py-3.5 font-sans font-bold text-slate-900">Rahul Verma</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.2h</td>
-                <td className="px-6 py-3.5 text-amber-600 font-bold">7.2h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.3h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">9.1h</td>
-                <td className="px-6 py-3.5 text-emerald-600 font-bold">8.8h</td>
-                <td className="px-6 py-3.5 text-right font-bold text-[#0D9488]">43.6 hrs</td>
-                <td className="px-6 py-3.5 text-center">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    APPROVED
-                  </span>
-                </td>
-              </tr>
+              {timesheets.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-8 text-center font-sans text-slate-400 font-semibold">
+                    {loading ? 'Loading live timesheets...' : 'No timesheet entries recorded yet for this period.'}
+                  </td>
+                </tr>
+              ) : (
+                timesheets.slice(0, 15).map((ts) => (
+                  <tr key={ts.id || ts.timesheetId} className="hover:bg-[#F0FDFA]/60">
+                    <td className="px-6 py-3.5 font-sans">
+                      <div className="font-bold text-slate-900">{ts.employeeName}</div>
+                      <div className="text-[10px] font-mono text-slate-400">{ts.employeeDisplayId}</div>
+                    </td>
+                    <td className="px-6 py-3.5 font-sans text-slate-600">{ts.department || 'General'}</td>
+                    <td className="px-6 py-3.5 text-right font-bold text-slate-700">{ts.daysPresent ?? 0}</td>
+                    <td className="px-6 py-3.5 text-right text-slate-500">{ts.scheduledHours ?? 0}h</td>
+                    <td className="px-6 py-3.5 text-right text-amber-600 font-bold">{ts.overtimeHours ?? 0}h</td>
+                    <td className="px-6 py-3.5 text-right font-bold text-[#0D9488]">{ts.workedHours ?? 0} hrs</td>
+                    <td className="px-6 py-3.5 text-center">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          ts.status === 'APPROVED'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : ts.status === 'SUBMITTED'
+                            ? 'bg-teal-50 text-teal-700 border-teal-200'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {ts.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

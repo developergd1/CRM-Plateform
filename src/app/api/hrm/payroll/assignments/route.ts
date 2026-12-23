@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma, resolveEmployeeObjectId, isValidObjectId, getEmployeeLookup } from '@/lib/prisma';
+import { prisma, isValidObjectId, getEmployeeLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { canManageSalaryStructure } from '@/lib/rbac';
+import { canManageSalaryStructure, isAdmin, hasAdminPermission } from '@/lib/rbac';
+import { requireClientOrAdmin, sanitizeError } from '@/lib/api-guard';
 import { getEmployeeSalaryAssignments, assignSalaryStructure } from '@/services/hrm/payroll.service';
 import { getTenantContext, checkModuleAccess } from '@/lib/tenant';
 
@@ -12,14 +13,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const moduleForbidden = checkModuleAccess(user, 'HRM');
-    if (moduleForbidden) return moduleForbidden;
+    const forbidden = requireClientOrAdmin(user, 'HRM', 'payroll_admin');
+    if (forbidden) return forbidden;
 
     const tenantContext = await getTenantContext(req);
+    if (!tenantContext?.isAdmin && !tenantContext?.clientDocId) {
+      return NextResponse.json({ error: 'Forbidden: Tenant context missing' }, { status: 403 });
+    }
     const assignments = await getEmployeeSalaryAssignments(tenantContext?.clientDocId);
     return NextResponse.json({ success: true, assignments });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to fetch salary assignments');
   }
 }
 
@@ -33,6 +37,11 @@ export async function POST(req: NextRequest) {
     if (!canManageSalaryStructure(user.role)) {
       return NextResponse.json({ error: 'Forbidden: Insufficient privileges to assign salary structures' }, { status: 403 });
     }
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'payroll_admin')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'payroll_admin'" }, { status: 403 });
+    }
+    const modForbidden = checkModuleAccess(user, 'HRM');
+    if (modForbidden) return modForbidden;
 
     const tenantContext = await getTenantContext(req);
     const body = await req.json();

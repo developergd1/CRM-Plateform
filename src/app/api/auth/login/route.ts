@@ -1,20 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { prisma, isValidObjectId, withDbRetry } from '@/lib/prisma';
-import { createToken, AUTH_COOKIE_NAME, ensureDefaultAdmin } from '@/lib/auth';
+import { createToken, AUTH_COOKIE_NAME } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { sanitizeError } from '@/lib/api-guard';
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, password, portalType } = await req.json();
+    const body = await req.json().catch(() => ({}));
+    const { email, password, portalType } = body;
 
-    if (!email || !password) {
-      return NextResponse.json({ error: 'Email and password are required' }, { status: 400 });
+    if (!email || typeof email !== 'string' || !password || typeof password !== 'string') {
+      return NextResponse.json({ error: 'Email/ID and password are required' }, { status: 400 });
     }
 
+    const ip = getClientIp(req);
+    const userAgent = req.headers.get('user-agent') || 'Unknown';
     const lookup = email.trim();
     const lookupLower = lookup.toLowerCase();
     const lookupUpper = lookup.toUpperCase();
+
+    const rate = checkRateLimit(`login:${ip}:${lookupLower}`, 15, 5 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many login attempts. Please retry in ${rate.retryAfterSeconds} seconds.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
 
     // 1. Look up by direct user email
     let user = await withDbRetry(() =>
@@ -37,29 +51,6 @@ export async function POST(req: NextRequest) {
         },
       })
     );
-
-    // If no user exists and admin login is attempted, auto-seed clean default admin & roles
-    if (!user && (lookupLower === 'admin@growthindia.co' || lookupLower === 'admin@growthindia.in' || lookupUpper === 'GI-EMP-000001')) {
-      await ensureDefaultAdmin();
-      user = await prisma.user.findFirst({
-        where: {
-          OR: [
-            { email: 'admin@growthindia.co' },
-            { email: 'admin@growthindia.in' },
-          ],
-        },
-        include: {
-          role: true,
-          employeeProfile: {
-            include: {
-              department: true,
-              team: true,
-              client: true,
-            },
-          },
-        },
-      });
-    }
 
 
     // 2. If not found by email, look up by Employee ID or Phone Number
@@ -119,14 +110,46 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
-    const userAgent = req.headers.get('user-agent') || 'Unknown';
-
     if (!user) {
       await logAuditEvent({
         action: 'FAILED_LOGIN_UNKNOWN_USER',
         entityType: 'AUTH',
-        reason: `Login attempt with non-existent user identifier: ${email}`,
+        reason: 'Login attempt with non-existent user identifier',
+        ipAddress: ip,
+        userAgent,
+        status: 'FAILED',
+      });
+      return NextResponse.json({ error: 'Invalid email/ID or password' }, { status: 401 });
+    }
+
+    // Check account temporary lockout BEFORE password comparison
+    if (user.lockoutUntil && user.lockoutUntil > new Date()) {
+      const retryAfter = Math.max(1, Math.ceil((user.lockoutUntil.getTime() - Date.now()) / 1000));
+      return NextResponse.json(
+        { error: `Account temporarily locked due to repeated failed attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).` },
+        { status: 429, headers: { 'Retry-After': String(retryAfter) } }
+      );
+    }
+
+    // Verify password BEFORE revealing blocked/inactive status to prevent pre-auth enumeration
+    const isValidPassword = await bcrypt.compare(password, user.passwordHash);
+    if (!isValidPassword) {
+      const nextAttempts = (user.failedAttempts || 0) + 1;
+      const shouldLock = nextAttempts >= 5;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failedAttempts: nextAttempts,
+          lockoutUntil: shouldLock ? new Date(Date.now() + 15 * 60 * 1000) : null,
+        },
+      }).catch(() => {});
+
+      await logAuditEvent({
+        actorUserId: user.id,
+        actorEmployeeId: user.employeeProfile?.employeeId,
+        action: shouldLock ? 'ACCOUNT_LOCKED_FAILED_ATTEMPTS' : 'FAILED_LOGIN_BAD_PASSWORD',
+        entityType: 'AUTH',
+        reason: shouldLock ? 'Account locked after 5 failed password attempts' : 'Incorrect password entered',
         ipAddress: ip,
         userAgent,
         status: 'FAILED',
@@ -186,21 +209,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const isValidPassword = await bcrypt.compare(password, user.passwordHash);
-    if (!isValidPassword) {
-      await logAuditEvent({
-        actorUserId: user.id,
-        actorEmployeeId: user.employeeProfile?.employeeId,
-        action: 'FAILED_LOGIN_BAD_PASSWORD',
-        entityType: 'AUTH',
-        reason: 'Incorrect password entered',
-        ipAddress: ip,
-        userAgent,
-        status: 'FAILED',
-      });
-      return NextResponse.json({ error: 'Invalid email/ID or password' }, { status: 401 });
-    }
-
     const isAdminUser =
       user.role.name === 'ADMIN' ||
       user.role.name === 'SUPER_ADMIN' ||
@@ -249,13 +257,28 @@ export async function POST(req: NextRequest) {
     }
 
 
-    // Generate JWT session
+    // Generate JWT session with revocable jti
+    const sessionJti = crypto.randomUUID();
     const token = createToken({
       userId: user.id,
       email: user.email,
       role: user.role.name,
       employeeId: user.employeeProfile?.employeeId || 'GI-EMP-000001',
+      jti: sessionJti,
     });
+
+    const activeUserSessionTask = withDbRetry(() =>
+      prisma.activeUserSession.create({
+        data: {
+          userId: user.id,
+          sessionToken: sessionJti,
+          ipAddress: ip,
+          userAgent,
+          isValid: true,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      })
+    ).catch(() => {});
 
     // Create or resume WorkSession ONLY for regular employees (never for ADMIN / CLIENT / Administration)
     const sessionTask =
@@ -267,9 +290,8 @@ export async function POST(req: NextRequest) {
           )
         : Promise.resolve(null);
 
-    // Run session creation, lastLoginAt update, and audit log concurrently with retry resilience
-    // Non-critical writes (lastLoginAt / audit) should not fail login if Atlas experiences a transient blip
     await Promise.allSettled([
+      activeUserSessionTask,
       sessionTask,
       withDbRetry(() =>
         prisma.user.update({
@@ -377,7 +399,6 @@ export async function POST(req: NextRequest) {
 
     return response;
   } catch (error: any) {
-    console.error('Login error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return sanitizeError(error, 'Authentication failed due to a server error.');
   }
 }

@@ -1,6 +1,7 @@
 import { prisma, resolveEmployeeObjectId, isValidObjectId } from '@/lib/prisma';
 import { logAuditEvent } from '@/lib/audit';
 import { getHolidays } from '@/lib/services/ems-service';
+import { getClientAttendancePolicy } from './attendance-sync.service';
 
 export async function ensureDefaultLeaveTypes() {
   const count = await prisma.leaveType.count();
@@ -437,29 +438,10 @@ export async function calculateEmployeeLopDays(employeeId: string, month: number
     select: { id: true, clientId: true, joiningDate: true },
   });
 
-  // Resolve configured weekly working days for this client (default Mon-Fri)
-  let workDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-  try {
-    const cfg = await prisma.hrmConfiguration.findFirst({
-      where: emp?.clientId ? { clientId: emp.clientId } : { clientId: null },
-    });
-    if (cfg) {
-      const rawCfg = (await prisma.$runCommandRaw({
-        find: 'HrmConfiguration',
-        filter: { _id: { $oid: cfg.id } },
-        limit: 1,
-      })) as any;
-      const doc = rawCfg?.cursor?.firstBatch?.[0];
-      if (doc?.orgMeta) {
-        const meta = typeof doc.orgMeta === 'string' ? JSON.parse(doc.orgMeta) : doc.orgMeta;
-        if (Array.isArray(meta?.workDays) && meta.workDays.length > 0) {
-          workDays = meta.workDays;
-        }
-      }
-    }
-  } catch {
-    // fallback to Mon-Fri
-  }
+  // Resolve configured weekly working days & half-day ratio from unified attendance policy
+  const attPolicy = await getClientAttendancePolicy(emp?.clientId);
+  const workDays = attPolicy.workDays;
+  const halfDayRatio = attPolicy.halfDayRatio ?? 0.5;
 
   const workDaySet = new Set(workDays.map((d) => d.toLowerCase()));
   const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -536,7 +518,7 @@ export async function calculateEmployeeLopDays(employeeId: string, month: number
       if (attStatus === 'ABSENT') {
         lopDays += 1;
       } else if (attStatus === 'HALF_DAY') {
-        lopDays += 0.5;
+        lopDays += halfDayRatio;
       }
       continue;
     }

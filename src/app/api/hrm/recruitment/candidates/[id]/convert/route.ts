@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { canConvertCandidate } from '@/lib/rbac';
-import { getTenantContext } from '@/lib/tenant';
+import { canConvertCandidate, isAdmin, hasAdminPermission } from '@/lib/rbac';
+import { checkModuleAccess, getTenantContext } from '@/lib/tenant';
+import { prisma } from '@/lib/prisma';
+import { sanitizeError } from '@/lib/api-guard';
 import { convertCandidateToEmployee } from '@/services/hrm/recruitment.service';
 
 export async function POST(
@@ -20,8 +22,31 @@ export async function POST(
         { status: 403 }
       );
     }
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'hrm-recruitment')) {
+      return NextResponse.json(
+        { error: "Forbidden: Missing delegated permission 'hrm-recruitment'" },
+        { status: 403 }
+      );
+    }
+    const modForbidden = checkModuleAccess(user, 'HRM');
+    if (modForbidden) return modForbidden;
 
     const tenantContext = await getTenantContext(req);
+    if (!tenantContext?.isAdmin) {
+      if (!tenantContext?.clientDocId) {
+        return NextResponse.json({ error: 'Forbidden: Tenant context missing' }, { status: 403 });
+      }
+      const cand = await prisma.candidate.findUnique({
+        where: { id: params.id },
+        include: { opening: { include: { requisition: { select: { requestedById: true } } } } },
+      });
+      if (!cand) {
+        return NextResponse.json({ error: 'Candidate not found' }, { status: 404 });
+      }
+      if (cand.opening?.requisition?.requestedById !== user.id) {
+        return NextResponse.json({ error: 'Forbidden: Candidate does not belong to your organization' }, { status: 403 });
+      }
+    }
     const body = await req.json().catch(() => ({}));
 
     const result = await convertCandidateToEmployee(
@@ -47,7 +72,7 @@ export async function POST(
       ...result,
       message: `Candidate successfully converted into EMS Master Employee ${result.employeeId}`,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to convert candidate');
   }
 }

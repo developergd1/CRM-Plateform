@@ -1,17 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, isValidObjectId } from '@/lib/prisma';
-import { getSessionUser, invalidateSessionUserCache } from '@/lib/auth';
+import { revokeUserSessions, invalidateSessionUserCache } from '@/lib/auth';
+import { getSessionUser } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { canAccessAdminTeam, isAdmin } from '@/lib/rbac';
+import { sanitizeError } from '@/lib/api-guard';
 
 interface RouteContext {
   params: { id: string };
 }
 
 async function isInvitationAuthorized(user: any, invitation: any): Promise<boolean> {
-  const isAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_HR';
-  if (isAdmin) return true;
-  if (invitation.inviterUserId === user.id) return true;
+  if (isAdmin(user.role)) {
+    return invitation.inviterRole === 'ADMIN' && canAccessAdminTeam(user);
+  }
+  if (invitation.inviterUserId === user.id && !user.isDelegated) return true;
   if (user.role === 'CLIENT') {
+    if (user.isDelegated && !(user.delegatedPermissions || []).includes('shared-access')) {
+      return false;
+    }
     const clientRecord = await prisma.client.findFirst({
       where: {
         OR: [
@@ -26,7 +33,7 @@ async function isInvitationAuthorized(user: any, invitation: any): Promise<boole
     });
     if (clientRecord?.id && invitation.clientId === clientRecord.id) return true;
   }
-  return Boolean(user.clientId && invitation.clientId === user.clientId);
+  return false;
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
@@ -72,6 +79,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
             isSuspended: true,
           },
         });
+        await revokeUserSessions(invitation.acceptedUserId);
       }
 
       invalidateSessionUserCache();
@@ -156,21 +164,26 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    const allowedClient = new Set(['overview', 'employees', 'onboarding', 'attendance', 'leave', 'tasks', 'documents', 'subscription', 'history', 'requests', 'shared-access', 'hrm-dashboard', 'hrm-lifecycle', 'hrm-recruitment', 'hrm-payroll', 'hrm-helpdesk', 'hrm-organization', 'canBlockEmployees', 'canDeleteEmployees']);
+    const allowedAdmin = new Set(['cms_full', 'hrm_full', 'workforce_full', 'payroll_admin', 'compliance_admin', 'tasks_admin', 'security_audit', 'system_settings', 'admin-invites', 'password-requests', 'all_access']);
+    const safePerms = Array.isArray(permissions)
+      ? permissions.filter((p: any) => typeof p === 'string' && (invitation.inviterRole === 'CLIENT' ? allowedClient.has(p) : allowedAdmin.has(p)))
+      : undefined;
+
     const updated = await prisma.accountInvitation.update({
       where: { id },
       data: {
         ...(name ? { name: name.trim() } : {}),
         ...(designation ? { designation: designation.trim() } : {}),
-        ...(permissions ? { permissions: JSON.stringify(permissions) } : {}),
+        ...(safePerms ? { permissions: JSON.stringify(safePerms) } : {}),
       },
     });
 
-    // Synchronize permissions to linked User if already registered
-    if (invitation.acceptedUserId && permissions) {
+    if (invitation.acceptedUserId && safePerms) {
       await prisma.user.update({
         where: { id: invitation.acceptedUserId },
         data: {
-          delegatedPermissions: JSON.stringify(permissions),
+          delegatedPermissions: JSON.stringify(safePerms),
         },
       });
     }
@@ -179,8 +192,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
 
     return NextResponse.json({ success: true, invitation: updated });
   } catch (error: any) {
-    console.error('Update invitation details error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return sanitizeError(error, 'Failed to update invitation');
   }
 }
 

@@ -115,7 +115,7 @@ export function calculateAttendanceMetrics(
   const idleSeconds = Math.max(0, sessionIdleSeconds);
   const activeSeconds = Math.max(0, sessionActiveSeconds > 0 ? sessionActiveSeconds : netWorkSeconds - idleSeconds);
 
-  // 6. Shift and Late check
+  // 6. Shift and Late check (Timezone-normalized to Asia/Kolkata +05:30 and overnight-shift aware)
   let lateMinutes = 0;
   let isLate = false;
   const shiftStart = policy?.shiftStartTime;
@@ -124,14 +124,33 @@ export function calculateAttendanceMetrics(
     const [shiftH, shiftM] = shiftStart.split(':').map(Number);
     if (!Number.isNaN(shiftH) && !Number.isNaN(shiftM)) {
       const graceMins = policy.gracePeriodMinutes ?? 15;
-      const graceTime = new Date(checkIn);
-      graceTime.setHours(shiftH, shiftM + graceMins, 0, 0);
+      // Compute shift anchor timestamps in Asia/Kolkata (+05:30 = +330m) independent of host OS timezone
+      const IST_OFFSET_MS = 330 * 60 * 1000;
+      const checkInIst = new Date(checkIn.getTime() + IST_OFFSET_MS);
+      const y = checkInIst.getUTCFullYear();
+      const m = checkInIst.getUTCMonth();
+      const d = checkInIst.getUTCDate();
 
-      if (checkIn > graceTime) {
+      const candidateOffsets = [-1, 0, 1].map((dayDelta) => {
+        const shiftWallMs = Date.UTC(y, m, d + dayDelta, shiftH, shiftM, 0, 0) - IST_OFFSET_MS;
+        return shiftWallMs;
+      });
+
+      // Pick the scheduled shift start closest to actual punch-in time (handles overnight shifts)
+      let closestShiftMs = candidateOffsets[1];
+      let minAbsDiff = Math.abs(checkIn.getTime() - closestShiftMs);
+      for (const candidateMs of candidateOffsets) {
+        const diff = Math.abs(checkIn.getTime() - candidateMs);
+        if (diff < minAbsDiff) {
+          minAbsDiff = diff;
+          closestShiftMs = candidateMs;
+        }
+      }
+
+      const graceDeadlineMs = closestShiftMs + graceMins * 60 * 1000;
+      if (checkIn.getTime() > graceDeadlineMs) {
         isLate = true;
-        const shiftStartTime = new Date(checkIn);
-        shiftStartTime.setHours(shiftH, shiftM, 0, 0);
-        lateMinutes = Math.max(0, Math.floor((checkIn.getTime() - shiftStartTime.getTime()) / 60000));
+        lateMinutes = Math.max(0, Math.floor((checkIn.getTime() - closestShiftMs) / 60000));
       }
     }
   }

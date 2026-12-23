@@ -1,19 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, getClientLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
+import { getTenantContext } from '@/lib/tenant';
+import { sanitizeError } from '@/lib/api-guard';
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
-    const clientIdParam = user.role === 'CLIENT' ? user.clientId : (searchParams.get('clientId') || undefined);
+    const clientIdParam = tenantContext?.isAdmin
+      ? (searchParams.get('clientId') || undefined)
+      : (tenantContext?.clientDocId || 'NONE');
 
     const clientWhere: any = { status: 'ACTIVE' };
-    if (clientIdParam && clientIdParam !== 'ALL') {
+    let isInternalEmployeeOnly = false;
+    if (clientIdParam === 'NONE') {
+      // Internal employee with no client association sees internal structure only
+      clientWhere.id = '000000000000000000000000';
+      isInternalEmployeeOnly = true;
+    } else if (clientIdParam && clientIdParam !== 'ALL') {
       const resolved = await prisma.client.findFirst({ where: getClientLookup(clientIdParam), select: { id: true } });
-      if (resolved) clientWhere.id = resolved.id;
+      clientWhere.id = resolved ? resolved.id : '000000000000000000000000';
     }
 
     const [clients, departments, employees] = await Promise.all([
@@ -86,9 +96,9 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // Also include internal Growth India staff if admin
+    // Include internal Growth India staff only for admins or internal employees (never expose across client tenants)
     let internalOrg = null;
-    if (user.role !== 'CLIENT') {
+    if (tenantContext?.isAdmin || isInternalEmployeeOnly) {
       const internalEmps = employees.filter((e) => !e.clientId);
       if (internalEmps.length > 0) {
         internalOrg = {

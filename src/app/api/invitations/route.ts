@@ -3,8 +3,46 @@ import crypto from 'crypto';
 import { prisma, isValidObjectId } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { canAccessAdminTeam } from '@/lib/rbac';
+import { sanitizeError } from '@/lib/api-guard';
 
-// Resolve true public URL for Render, proxies, and local development
+const ALLOWED_CLIENT_INVITE_PERMS = new Set([
+  'overview',
+  'employees',
+  'onboarding',
+  'attendance',
+  'leave',
+  'tasks',
+  'documents',
+  'subscription',
+  'history',
+  'requests',
+  'shared-access',
+  'hrm-dashboard',
+  'hrm-lifecycle',
+  'hrm-recruitment',
+  'hrm-payroll',
+  'hrm-helpdesk',
+  'hrm-organization',
+  'canBlockEmployees',
+  'canDeleteEmployees',
+]);
+
+const ALLOWED_ADMIN_INVITE_PERMS = new Set([
+  'cms_full',
+  'hrm_full',
+  'workforce_full',
+  'payroll_admin',
+  'compliance_admin',
+  'tasks_admin',
+  'security_audit',
+  'system_settings',
+  'admin-invites',
+  'password-requests',
+  'all_access',
+]);
+
+// Resolve configured public base URL (do not trust arbitrary Host/Origin headers in production)
 function getPublicBaseUrl(req: NextRequest): string {
   if (process.env.NEXT_PUBLIC_APP_URL) {
     return process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, '');
@@ -12,41 +50,12 @@ function getPublicBaseUrl(req: NextRequest): string {
   if (process.env.APP_URL) {
     return process.env.APP_URL.replace(/\/+$/, '');
   }
+  if (process.env.NEXT_PUBLIC_SITE_URL) {
+    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/+$/, '');
+  }
   if (process.env.RENDER_EXTERNAL_URL) {
     return process.env.RENDER_EXTERNAL_URL.replace(/\/+$/, '');
   }
-
-  const originHeader = req.headers.get('origin');
-  if (originHeader && !originHeader.includes('localhost:10000') && !originHeader.includes('127.0.0.1:10000')) {
-    return originHeader.replace(/\/+$/, '');
-  }
-
-  const refererHeader = req.headers.get('referer');
-  if (refererHeader) {
-    try {
-      const parsed = new URL(refererHeader);
-      if (!parsed.host.includes('localhost:10000') && !parsed.host.includes('127.0.0.1:10000')) {
-        return parsed.origin;
-      }
-    } catch {}
-  }
-
-  const forwardedHost = req.headers.get('x-forwarded-host');
-  if (forwardedHost && !forwardedHost.includes('localhost:10000') && !forwardedHost.includes('127.0.0.1:10000')) {
-    const proto = req.headers.get('x-forwarded-proto') || 'https';
-    return `${proto}://${forwardedHost}`.replace(/\/+$/, '');
-  }
-
-  const host = req.headers.get('host');
-  if (host && !host.includes('localhost:10000') && !host.includes('127.0.0.1:10000')) {
-    const proto = req.headers.get('x-forwarded-proto') || (req.url.startsWith('https') ? 'https' : 'http');
-    return `${proto}://${host}`.replace(/\/+$/, '');
-  }
-
-  if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
-    return 'https://growth-india-crm.onrender.com';
-  }
-
   return req.nextUrl.origin || 'http://localhost:3000';
 }
 
@@ -62,6 +71,12 @@ export async function GET(req: NextRequest) {
 
     if (!isClient && !isAdmin) {
       return NextResponse.json({ error: 'Forbidden: Insufficient privileges' }, { status: 403 });
+    }
+    if (isAdmin && !canAccessAdminTeam(user)) {
+      return NextResponse.json({ error: 'Forbidden: Missing team governance permission' }, { status: 403 });
+    }
+    if (isClient && user.isDelegated && !(user.delegatedPermissions || []).includes('shared-access')) {
+      return NextResponse.json({ error: 'Forbidden: Missing shared-access delegation permission' }, { status: 403 });
     }
 
     let clientDbId: string | undefined;
@@ -194,6 +209,12 @@ export async function POST(req: NextRequest) {
     if (!isClient && !isAdmin) {
       return NextResponse.json({ error: 'Forbidden: Insufficient privileges to invite users' }, { status: 403 });
     }
+    if (isAdmin && !canAccessAdminTeam(user)) {
+      return NextResponse.json({ error: 'Forbidden: Missing admin invitation privilege' }, { status: 403 });
+    }
+    if (isClient && user.isDelegated && !(user.delegatedPermissions || []).includes('shared-access')) {
+      return NextResponse.json({ error: 'Forbidden: Missing team invitation privilege' }, { status: 403 });
+    }
 
     const body = await req.json();
     const { name, email, designation, permissions } = body;
@@ -210,6 +231,37 @@ export async function POST(req: NextRequest) {
 
     if (!Array.isArray(permissions) || permissions.length === 0) {
       return NextResponse.json({ error: 'Please grant at least one permission' }, { status: 400 });
+    }
+
+    // Validate permissions against role allowlist and caller's own delegated permissions (prevent privilege escalation)
+    const allowedSet = isClient ? ALLOWED_CLIENT_INVITE_PERMS : ALLOWED_ADMIN_INVITE_PERMS;
+    const sanitizedPermissions = permissions.filter(
+      (p: any) => typeof p === 'string' && allowedSet.has(p)
+    );
+    if (sanitizedPermissions.length === 0) {
+      return NextResponse.json({ error: 'No valid permissions specified for target role' }, { status: 400 });
+    }
+    if (user.isDelegated) {
+      const callerPerms = new Set(user.delegatedPermissions || []);
+      const exceeds = sanitizedPermissions.some((p: string) => !callerPerms.has(p));
+      if (exceeds && !callerPerms.has('all_access')) {
+        return NextResponse.json(
+          { error: 'Forbidden: Delegated accounts cannot grant permissions they do not possess.' },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Prevent inviting existing unrelated users
+    const existingRegisteredUser = await prisma.user.findUnique({
+      where: { email: emailClean },
+      select: { id: true, invitationId: true },
+    });
+    if (existingRegisteredUser && !existingRegisteredUser.invitationId) {
+      return NextResponse.json(
+        { error: 'A primary registered account already uses this email address.' },
+        { status: 409 }
+      );
     }
 
     let clientDbId: string | undefined;
@@ -248,7 +300,7 @@ export async function POST(req: NextRequest) {
           token,
           name: name.trim(),
           designation: designation?.trim() || 'Team Member',
-          permissions: JSON.stringify(permissions),
+          permissions: JSON.stringify(sanitizedPermissions),
           status: 'ACTIVE',
           revokedAt: null,
           revokedBy: null,
@@ -263,7 +315,7 @@ export async function POST(req: NextRequest) {
           data: {
             isActive: true,
             isSuspended: false,
-            delegatedPermissions: JSON.stringify(permissions),
+            delegatedPermissions: JSON.stringify(sanitizedPermissions),
           },
         });
       }
@@ -277,7 +329,7 @@ export async function POST(req: NextRequest) {
           inviterUserId: user.id,
           inviterRole: isClient ? 'CLIENT' : 'ADMIN',
           clientId: clientDbId || null,
-          permissions: JSON.stringify(permissions),
+          permissions: JSON.stringify(sanitizedPermissions),
           status: 'ACTIVE',
         },
       });
@@ -306,14 +358,13 @@ export async function POST(req: NextRequest) {
         name: invitationRecord.name,
         email: invitationRecord.email,
         designation: invitationRecord.designation,
-        permissions,
+        permissions: sanitizedPermissions,
         status: invitationRecord.status,
         invitationUrl,
         createdAt: invitationRecord.createdAt.toISOString(),
       },
     });
   } catch (error: any) {
-    console.error('Create invitation error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return sanitizeError(error, 'Failed to create invitation');
   }
 }

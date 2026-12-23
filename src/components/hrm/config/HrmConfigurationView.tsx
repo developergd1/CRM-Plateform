@@ -149,8 +149,8 @@ export const HrmConfigurationView: React.FC<HrmConfigurationViewProps> = ({
           ...ruleForm,
           employeeRate: Number(ruleForm.employeeRate),
           employerRate: Number(ruleForm.employerRate),
-          ceilingAmount: ruleForm.ceilingAmount ? Number(ruleForm.ceilingAmount) : null,
-          thresholdAmount: ruleForm.thresholdAmount ? Number(ruleForm.thresholdAmount) : null,
+          ceiling: ruleForm.ceilingAmount ? Number(ruleForm.ceilingAmount) : null,
+          threshold: ruleForm.thresholdAmount ? Number(ruleForm.thresholdAmount) : null,
         }),
       });
 
@@ -160,10 +160,10 @@ export const HrmConfigurationView: React.FC<HrmConfigurationViewProps> = ({
         await fetchConfigData();
       } else {
         const err = await res.json();
-        alert(err.error || 'Failed to save rule');
+        showToast(err.error || 'Failed to save rule');
       }
     } catch (err: any) {
-      alert(err.message);
+      showToast(err.message || 'Failed to save rule');
     }
   };
 

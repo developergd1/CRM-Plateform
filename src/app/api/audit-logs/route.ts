@@ -2,12 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { canViewAuditLogs } from '@/lib/rbac';
+import { requireAdminAccess, sanitizeError } from '@/lib/api-guard';
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
-    if (!user || !canViewAuditLogs(user.role)) {
-      return NextResponse.json({ error: 'Permission denied. Audit logs are restricted to Super Admin and HR.' }, { status: 403 });
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const adminForbidden = requireAdminAccess(user, 'security_audit');
+    if (adminForbidden) return adminForbidden;
+    if (!canViewAuditLogs(user.role) && !user.isDelegated) {
+      return NextResponse.json({ error: 'Permission denied. Audit logs are restricted to Super Admin and Administrators.' }, { status: 403 });
     }
 
     const searchParams = req.nextUrl.searchParams;

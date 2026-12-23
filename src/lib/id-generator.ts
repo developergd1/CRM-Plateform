@@ -304,8 +304,12 @@ export async function generateHelpdeskTicketNumber(): Promise<string> {
   return `HR-TKT-${String(nextNum).padStart(6, '0')}`;
 }
 
-export async function generatePayrollPeriodCode(year: number, month: number): Promise<string> {
-  return `PAY-${year}-${String(month).padStart(2, '0')}`;
+export async function generatePayrollPeriodCode(year: number, month: number, clientId?: string | null): Promise<string> {
+  const m = String(month).padStart(2, '0');
+  if (clientId) {
+    return `PAY-${clientId.slice(-6).toUpperCase()}-${year}-${m}`;
+  }
+  return `PAY-${year}-${m}`;
 }
 
 export async function generateReimbursementNumber(): Promise<string> {

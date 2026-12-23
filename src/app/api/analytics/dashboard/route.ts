@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
+import { requireClientOrAdmin, sanitizeError } from '@/lib/api-guard';
+import { getTenantContext } from '@/lib/tenant';
 import { getExecutiveDashboardMetrics, DateFilterPreset } from '@/lib/services/analytics-service';
 
 // Simple in-memory cache for dashboard metrics to avoid 27 DB queries on every tab click
@@ -11,6 +13,9 @@ export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const forbidden = requireClientOrAdmin(user, undefined, 'dashboard');
+    if (forbidden) return forbidden;
 
     const searchParams = req.nextUrl.searchParams;
     const preset = (searchParams.get('preset') || 'THIS_MONTH') as DateFilterPreset;
@@ -27,23 +32,12 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Fetch recent activity records & unified dashboard analytics concurrently
+    const tenantContext = await getTenantContext(req);
     const isClient = user.role === 'CLIENT';
-    let clientWhere: any = {};
-    if (isClient) {
-      const clientRecord = await prisma.client.findFirst({
-        where: {
-          OR: [
-            { userId: user.id },
-            ...(user.clientId ? [{ clientId: user.clientId }] : []),
-          ],
-        },
-        select: { id: true },
-      });
-      if (clientRecord) {
-        clientWhere = { clientId: clientRecord.id };
-      }
+    if (isClient && !tenantContext?.clientDocId) {
+      return NextResponse.json({ error: 'Forbidden: Client tenant context required' }, { status: 403 });
     }
+    const clientWhere: any = tenantContext?.clientDocId ? { clientId: tenantContext.clientDocId } : {};
 
     const [metrics, recentOnboardings, recentBlockHistories, clientsList] = await Promise.all([
       getExecutiveDashboardMetrics(

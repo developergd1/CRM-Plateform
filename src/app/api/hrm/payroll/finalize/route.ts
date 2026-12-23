@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { canFinalizePayroll } from '@/lib/rbac';
-import { getTenantContext } from '@/lib/tenant';
+import { canFinalizePayroll, isAdmin, hasAdminPermission } from '@/lib/rbac';
+import { checkModuleAccess, getTenantContext } from '@/lib/tenant';
 import { prisma } from '@/lib/prisma';
 import { finalizePayrollPeriod } from '@/services/hrm/payroll.service';
 import { sendNotification, sendMultiNotifications } from '@/lib/notifications';
@@ -16,6 +16,12 @@ export async function POST(req: NextRequest) {
     if (!canFinalizePayroll(user.role)) {
       return NextResponse.json({ error: 'Forbidden: Insufficient privileges to finalize payroll' }, { status: 403 });
     }
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'payroll_admin')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'payroll_admin'" }, { status: 403 });
+    }
+
+    const modForbidden = checkModuleAccess(user, 'HRM');
+    if (modForbidden) return modForbidden;
 
     const tenantContext = await getTenantContext(req);
     const body = await req.json();
@@ -23,12 +29,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing periodId' }, { status: 400 });
     }
 
-    if (tenantContext?.clientDocId) {
+    if (!tenantContext?.isAdmin) {
+      if (!tenantContext?.clientDocId) {
+        return NextResponse.json({ error: 'Forbidden: Client tenant context required' }, { status: 403 });
+      }
       const existingPeriod = await prisma.payrollPeriod.findUnique({
         where: { id: body.periodId },
         select: { clientId: true },
       });
-      if (existingPeriod && existingPeriod.clientId && existingPeriod.clientId !== tenantContext.clientDocId) {
+      if (!existingPeriod) {
+        return NextResponse.json({ error: 'Payroll period not found' }, { status: 404 });
+      }
+      if (existingPeriod.clientId !== tenantContext.clientDocId) {
         return NextResponse.json({ error: 'Forbidden: Cannot finalize another organization\'s payroll' }, { status: 403 });
       }
     }

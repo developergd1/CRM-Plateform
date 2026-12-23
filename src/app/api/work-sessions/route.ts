@@ -1,42 +1,60 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, getEmployeeLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { isManagerOrAbove } from '@/lib/rbac';
+import { isAdmin, hasAdminPermission } from '@/lib/rbac';
+import { getTenantContext, assertEmployeeInTenant } from '@/lib/tenant';
+import { sanitizeError } from '@/lib/api-guard';
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    if (isAdmin(user.role) && !hasAdminPermission(user, 'workforce-live')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'workforce-live'" }, { status: 403 });
+    }
+
     const searchParams = req.nextUrl.searchParams;
-    const employeeId = searchParams.get('employeeId');
+    const requestedEmployeeId = searchParams.get('employeeId');
+    const tenantContext = await getTenantContext(req);
 
     const where: any = {};
-    if (employeeId) {
-      const emp = await prisma.employee.findFirst({ where: getEmployeeLookup(employeeId) });
-      if (emp) where.employeeId = emp.id;
-    } else if (user.role === 'EMPLOYEE') {
-      const emp = await prisma.employee.findFirst({
+
+    if (user.role === 'EMPLOYEE') {
+      const ownEmp = await prisma.employee.findFirst({
         where: {
           OR: [
             { userId: user.id },
             ...(user.employeeId ? [{ employeeId: user.employeeId }] : []),
           ],
         },
+        select: { id: true, employeeId: true },
       });
-      if (emp) where.employeeId = emp.id;
-    } else if (user.role === 'CLIENT') {
-      const client = await prisma.client.findFirst({
-        where: {
-          OR: [
-            { userId: user.id },
-            ...(user.clientId ? [{ clientId: user.clientId }] : []),
-          ],
-        },
-      });
-      if (client) {
-        where.employee = { clientId: client.id };
+      if (!ownEmp) {
+        return NextResponse.json({ success: true, sessions: [] });
       }
+      if (requestedEmployeeId && requestedEmployeeId !== ownEmp.id && requestedEmployeeId !== ownEmp.employeeId) {
+        return NextResponse.json({ error: 'Forbidden: You can only view your own work sessions' }, { status: 403 });
+      }
+      where.employeeId = ownEmp.id;
+    } else if (user.role === 'CLIENT') {
+      if (!tenantContext?.clientDocId) {
+        return NextResponse.json({ error: 'Forbidden: Client tenant context required' }, { status: 403 });
+      }
+      if (requestedEmployeeId) {
+        if (!(await assertEmployeeInTenant(requestedEmployeeId, tenantContext.clientDocId))) {
+          return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization' }, { status: 403 });
+        }
+        const emp = await prisma.employee.findFirst({ where: getEmployeeLookup(requestedEmployeeId), select: { id: true } });
+        if (!emp) return NextResponse.json({ success: true, sessions: [] });
+        where.employeeId = emp.id;
+      } else {
+        where.employee = { clientId: tenantContext.clientDocId };
+      }
+    } else if (requestedEmployeeId) {
+      const emp = await prisma.employee.findFirst({ where: getEmployeeLookup(requestedEmployeeId), select: { id: true } });
+      if (!emp) return NextResponse.json({ success: true, sessions: [] });
+      where.employeeId = emp.id;
     }
 
     const sessions = await prisma.workSession.findMany({
@@ -56,8 +74,8 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, sessions });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return sanitizeError(error, 'Failed to fetch work sessions');
   }
 }
 

@@ -1,15 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, getClientLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { getEmsOverviewMetrics, getOffboardings, getShiftPolicies, getLifecycleEvents } from '@/lib/services/ems-service';
+import { getTenantContext } from '@/lib/tenant';
+import { requireClientOrAdmin, sanitizeError } from '@/lib/api-guard';
+import { getEmsOverviewMetrics } from '@/lib/services/ems-service';
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    const forbidden = requireClientOrAdmin(user, undefined, 'reports');
+    if (forbidden) return forbidden;
+
+    const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
-    const clientIdParam = user.role === 'CLIENT' ? user.clientId : (searchParams.get('clientId') || undefined);
+    const clientIdParam = tenantContext?.isAdmin
+      ? (searchParams.get('clientId') || undefined)
+      : (tenantContext?.clientDocId || undefined);
+
+    if (user.role === 'CLIENT' && !tenantContext?.clientDocId) {
+      return NextResponse.json({ error: 'Forbidden: Client tenant context required' }, { status: 403 });
+    }
 
     const metrics = await getEmsOverviewMetrics(clientIdParam);
 
@@ -18,9 +30,13 @@ export async function GET(req: NextRequest) {
       employeeId: { not: 'GI-EMP-000001' },
       status: { not: 'ARCHIVED' },
     };
+    let resolvedClientDocId: string | undefined = undefined;
     if (clientIdParam && clientIdParam !== 'ALL') {
       const client = await prisma.client.findFirst({ where: getClientLookup(clientIdParam), select: { id: true } });
-      if (client) empWhere.clientId = client.id;
+      if (client) {
+        empWhere.clientId = client.id;
+        resolvedClientDocId = client.id;
+      }
     }
 
     const employees = await prisma.employee.findMany({
@@ -53,9 +69,10 @@ export async function GET(req: NextRequest) {
       employmentTypeMap[type] = (employmentTypeMap[type] || 0) + 1;
     });
 
-    // Leave breakdown
+    // Leave breakdown strictly scoped to resolved tenant
     const leaves = await prisma.leaveRequest.groupBy({
       by: ['leaveType', 'status'],
+      where: resolvedClientDocId ? { employee: { clientId: resolvedClientDocId } } : undefined,
       _count: { id: true },
       _sum: { totalDays: true },
     });
@@ -75,8 +92,7 @@ export async function GET(req: NextRequest) {
       })),
       timestamp: new Date().toISOString(),
     });
-  } catch (err: any) {
-    console.error('Error compiling workforce reports:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    return sanitizeError(err, 'Failed to compile workforce reports');
   }
 }

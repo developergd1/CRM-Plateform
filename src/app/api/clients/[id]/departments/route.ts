@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma, getClientLookup } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
 import { verifyClientOrganizationAccess } from '@/lib/tenant';
+import { requireClientOrAdmin, sanitizeError } from '@/lib/api-guard';
 
 export async function GET(
   req: NextRequest,
@@ -35,6 +36,8 @@ export async function POST(
   try {
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const forbidden = requireClientOrAdmin(user, 'CMS', 'clients');
+    if (forbidden) return forbidden;
 
     const { hasAccess, resolvedClientId } = await verifyClientOrganizationAccess(user, params.id);
     if (!hasAccess || !resolvedClientId) {

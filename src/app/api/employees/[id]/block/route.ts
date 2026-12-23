@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, getEmployeeLookup } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/auth';
-import { isAdminOrHR } from '@/lib/rbac';
+import { getSessionUser, revokeUserSessions } from '@/lib/auth';
+import { isAdminOrHR, hasAdminPermission } from '@/lib/rbac';
 import { logAuditEvent } from '@/lib/audit';
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
@@ -71,6 +71,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       },
     });
 
+    if (isAdmin && !hasAdminPermission(user, 'employees')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'employees'" }, { status: 403 });
+    }
+
     // 2. Disable User account immediately
     if (employee.userId) {
       await prisma.user.update({
@@ -81,11 +85,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         },
       });
 
-      // Revoke all active web sessions
-      await prisma.activeUserSession.updateMany({
-        where: { userId: employee.userId },
-        data: { isValid: false },
-      });
+      // Revoke all active web sessions + clear in-memory auth cache
+      await revokeUserSessions(employee.userId);
     }
 
     // 3. Create immutable EmployeeBlockHistory record

@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { createToken, AUTH_COOKIE_NAME, invalidateSessionUserCache } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`admin-invite-accept:${ip}`, 10, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429 });
+    }
     const { token, password, confirmPassword } = await req.json();
 
     if (!token) {
@@ -75,88 +82,65 @@ export async function POST(req: NextRequest) {
 
     const cleanEmail = invitation.email.toLowerCase().trim();
 
-    // Find or create User record
-    let user = await prisma.user.findUnique({
+    // Prevent hijacking an existing user account via admin invitation acceptance
+    const existingAccount = await prisma.user.findUnique({
       where: { email: cleanEmail },
+      select: { id: true },
+    });
+
+    if (existingAccount) {
+      return NextResponse.json(
+        { error: 'An account with this email already exists and cannot be overwritten via an invitation token.' },
+        { status: 409 }
+      );
+    }
+
+    // Atomic single-use claim before creating user
+    const claimResult = await prisma.adminInvitation.updateMany({
+      where: { id: invitation.id, status: 'PENDING' },
+      data: { status: 'ACCEPTED', acceptedAt: new Date() },
+    });
+    if (claimResult.count === 0) {
+      return NextResponse.json({ error: 'This Administrator invitation has already been claimed or revoked.' }, { status: 410 });
+    }
+
+    const user = await prisma.user.create({
+      data: {
+        email: cleanEmail,
+        passwordHash,
+        roleId: roleRecord.id,
+        isActive: true,
+        isSuspended: false,
+        isDelegated: invitation.role !== 'SUPER_ADMIN',
+        delegatedPermissions: invitation.permissions,
+        invitationId: invitation.id,
+        parentClientId: null,
+        lastLoginAt: new Date(),
+      },
       include: { role: true, employeeProfile: true },
     });
 
-    if (user) {
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          passwordHash,
-          roleId: roleRecord.id,
-          isActive: true,
-          isSuspended: false,
-          isDelegated: invitation.role !== 'SUPER_ADMIN',
-          delegatedPermissions: invitation.permissions,
-          parentClientId: null, // Strictly null - no client linkage
-          lastLoginAt: new Date(),
-        },
-        include: { role: true, employeeProfile: true },
-      });
-    } else {
-      user = await prisma.user.create({
-        data: {
-          email: cleanEmail,
-          passwordHash,
-          roleId: roleRecord.id,
-          isActive: true,
-          isSuspended: false,
-          isDelegated: invitation.role !== 'SUPER_ADMIN',
-          delegatedPermissions: invitation.permissions,
-          parentClientId: null, // Strictly null - no client linkage
-          lastLoginAt: new Date(),
-        },
-        include: { role: true, employeeProfile: true },
-      });
-    }
-
     // Ensure dedicated Admin Employee profile exists (GI-ADM-XXXX)
-    let adminEmpCode = user.employeeProfile?.employeeId;
+    const adminEmpCode = `GI-ADM-${user.id.slice(-6).toUpperCase()}`;
+    await prisma.employee.create({
+      data: {
+        employeeId: adminEmpCode,
+        userId: user.id,
+        fullName: invitation.name.trim(),
+        phone: invitation.phone?.trim() || `+91 9${Math.floor(100000000 + Math.random() * 899999999)}`,
+        personalEmail: cleanEmail,
+        designation: invitation.designation || 'System Administrator',
+        departmentName: invitation.department || 'Administration & Governance',
+        jobLocation: 'Headquarters',
+        status: 'ACTIVE',
+        clientId: null,
+        createdBy: 'ADMIN_INVITATION_FLOW',
+      },
+    });
 
-    if (!adminEmpCode) {
-      const adminCount = await prisma.employee.count({
-        where: { employeeId: { startsWith: 'GI-ADM-' } },
-      });
-      adminEmpCode = `GI-ADM-${String(adminCount + 1).padStart(4, '0')}`;
-
-      await prisma.employee.create({
-        data: {
-          employeeId: adminEmpCode,
-          userId: user.id,
-          fullName: invitation.name.trim(),
-          phone: invitation.phone?.trim() || `+91 ${Math.floor(6000000000 + Math.random() * 3999999999)}`,
-          personalEmail: cleanEmail,
-          designation: invitation.designation || 'System Administrator',
-          departmentName: invitation.department || 'Administration & Governance',
-          jobLocation: 'Headquarters',
-          status: 'ACTIVE',
-          clientId: null, // Strictly null - isolated from client tenancy
-          createdBy: 'ADMIN_INVITATION_FLOW',
-        },
-      });
-    } else {
-      // Update existing employee profile to ensure administrative status
-      await prisma.employee.update({
-        where: { id: user.employeeProfile!.id },
-        data: {
-          fullName: invitation.name.trim(),
-          designation: invitation.designation || user.employeeProfile!.designation,
-          departmentName: invitation.department || user.employeeProfile!.departmentName,
-          status: 'ACTIVE',
-          clientId: null, // Strictly null
-        },
-      });
-    }
-
-    // Mark invitation record in admin_invitations as ACCEPTED
     await prisma.adminInvitation.update({
       where: { id: invitation.id },
       data: {
-        status: 'ACCEPTED',
-        acceptedAt: new Date(),
         acceptedUserId: user.id,
         acceptedEmployeeId: adminEmpCode,
       },

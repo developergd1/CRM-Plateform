@@ -102,16 +102,33 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           : `Changes requested on task by ${user.fullName}`;
         break;
 
-      case 'REASSIGN':
+      case 'REASSIGN': {
         if (!isInternalAdmin && !isOwnerClient) {
           return NextResponse.json({ error: 'Only the creator, admin, or client can reassign tasks.' }, { status: 403 });
         }
+        const targetAssigneeId = payload?.assignedToId;
+        if (!targetAssigneeId) {
+          return NextResponse.json({ error: 'Target assignee ID is required' }, { status: 400 });
+        }
+        const { resolveEmployeeObjectId } = await import('@/lib/prisma');
+        const resolvedAssigneeId = await resolveEmployeeObjectId(targetAssigneeId);
+        if (!resolvedAssigneeId) {
+          return NextResponse.json({ error: 'Target assignee not found' }, { status: 404 });
+        }
+        if (isOwnerClient && !isInternalAdmin) {
+          const { getTenantContext, assertEmployeeInTenant } = await import('@/lib/tenant');
+          const tenantContext = await getTenantContext(req);
+          if (!tenantContext?.clientDocId || !(await assertEmployeeInTenant(resolvedAssigneeId, tenantContext.clientDocId))) {
+            return NextResponse.json({ error: 'Forbidden: Cannot assign tasks to employees outside your organization.' }, { status: 403 });
+          }
+        }
         newStatus = 'TODO';
         updateData = {
-          assignedToId: payload?.assignedToId,
+          assignedToId: resolvedAssigneeId,
         };
         remarks = `Task reassigned to new employee by ${user.fullName}`;
         break;
+      }
 
       default:
         return NextResponse.json({ error: 'Invalid action' }, { status: 400 });

@@ -1,13 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { logAuditEvent } from '@/lib/audit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { sanitizeError } from '@/lib/api-guard';
+
+const GENERIC_RESET_RESPONSE = {
+  success: true,
+  message: 'If an eligible account matches this identifier, your password reset request has been forwarded to your administrator.',
+};
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const { identifier, accountType, reason } = body;
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`forgot:${ip}`, 8, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many reset requests. Please try again in ${rate.retryAfterSeconds} seconds.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
 
-    if (!identifier || !identifier.trim()) {
+    const body = await req.json().catch(() => ({}));
+    const { identifier, reason } = body;
+
+    if (!identifier || typeof identifier !== 'string' || !identifier.trim()) {
       return NextResponse.json({ error: 'Please enter your registered Email, Phone Number, or Account ID.' }, { status: 400 });
     }
 
@@ -92,10 +108,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!targetUser) {
-      return NextResponse.json(
-        { error: 'No account found matching this Email, Phone Number, or Account ID.' },
-        { status: 404 }
-      );
+      return NextResponse.json(GENERIC_RESET_RESPONSE, { status: 200 });
     }
 
     // Determine target recipient for the reset request
@@ -143,11 +156,8 @@ export async function POST(req: NextRequest) {
 
     if (existingPending) {
       return NextResponse.json({
-        success: true,
+        ...GENERIC_RESET_RESPONSE,
         alreadyRequested: true,
-        message: `A password reset request is already active and forwarded to ${existingPending.targetName}. Please await their update.`,
-        targetName: existingPending.targetName,
-        targetRole: existingPending.targetRole,
       });
     }
 
@@ -186,27 +196,22 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
     await logAuditEvent({
       actorUserId: targetUser.id,
       actorEmployeeId: employeeRecord?.employeeId || clientRecord?.clientId || 'USER',
       action: 'REQUEST_PASSWORD_RESET',
       entityType: 'AUTH',
       entityId: newRequest.id,
-      newData: newRequest,
+      newData: { requestId: newRequest.id, targetRole },
       ipAddress: ip,
       status: 'SUCCESS',
     });
 
     return NextResponse.json({
-      success: true,
-      message: `Your password reset request has been securely submitted to ${targetName}.`,
-      targetName,
-      targetRole,
+      ...GENERIC_RESET_RESPONSE,
       requestId: newRequest.id,
     });
   } catch (error: any) {
-    console.error('Error in forgot-password:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return sanitizeError(error, 'Unable to submit password reset request.');
   }
 }

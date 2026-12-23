@@ -33,6 +33,9 @@ export const HrmLeaveView: React.FC = () => {
   const [days, setDays] = useState(1);
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [rejectModalId, setRejectModalId] = useState<string | null>(null);
+  const [rejectRemarksInput, setRejectRemarksInput] = useState('');
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   const fetchLeaves = async () => {
     try {
@@ -87,32 +90,34 @@ export const HrmLeaveView: React.FC = () => {
     }
   };
 
-  const handleReview = async (appId: string, decision: 'APPROVED' | 'REJECTED') => {
-    let remarks = 'Approved by supervisor';
-    if (decision === 'REJECTED') {
-      const inputReason = prompt('Please enter mandatory reason for rejecting this leave request:');
-      if (!inputReason || inputReason.trim() === '') {
-        alert('A business reason is strictly required to reject leave.');
-        return;
-      }
-      remarks = inputReason.trim();
-    }
-
+  const submitReviewDecision = async (appId: string, decision: 'APPROVED' | 'REJECTED', remarks: string) => {
     try {
+      setLeaveError(null);
       const res = await fetch(`/api/hrm/leaves/${appId}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          decision,
-          remarks,
-        }),
+        body: JSON.stringify({ decision, remarks }),
       });
       if (res.ok) {
         await fetchLeaves();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setLeaveError(err.error || 'Failed to review leave application.');
       }
     } catch (err) {
       console.error(err);
+      setLeaveError('Network error while updating leave.');
     }
+  };
+
+  const handleReview = async (appId: string, decision: 'APPROVED' | 'REJECTED') => {
+    if (decision === 'REJECTED') {
+      setRejectModalId(appId);
+      setRejectRemarksInput('');
+      setLeaveError(null);
+      return;
+    }
+    await submitReviewDecision(appId, 'APPROVED', 'Approved by supervisor');
   };
 
   const filteredApplications = applications.filter((a) => {
@@ -380,6 +385,60 @@ export const HrmLeaveView: React.FC = () => {
                   className="px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold rounded-xl cursor-pointer shadow-xs"
                 >
                   {submitting ? 'Submitting...' : 'Submit Leave Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {rejectModalId && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-[#E5E7E2] space-y-4">
+            <h3 className="text-sm font-bold text-slate-900">Reject Leave Request</h3>
+            {leaveError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-700">
+                {leaveError}
+              </div>
+            )}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!rejectRemarksInput.trim()) {
+                  setLeaveError('A business reason is strictly required to reject leave.');
+                  return;
+                }
+                const targetId = rejectModalId;
+                const rem = rejectRemarksInput.trim();
+                setRejectModalId(null);
+                await submitReviewDecision(targetId, 'REJECTED', rem);
+              }}
+              className="space-y-4 text-xs"
+            >
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Mandatory Rejection Reason *</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={rejectRemarksInput}
+                  onChange={(e) => setRejectRemarksInput(e.target.value)}
+                  placeholder="Enter reason for declining this leave request..."
+                  className="w-full p-2.5 border border-[#E5E7E2] rounded-xl focus:border-rose-500 outline-hidden"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7E2]">
+                <button
+                  type="button"
+                  onClick={() => setRejectModalId(null)}
+                  className="px-3.5 py-2 border border-[#E5E7E2] rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl cursor-pointer shadow-xs"
+                >
+                  Confirm Reject
                 </button>
               </div>
             </form>

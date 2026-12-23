@@ -1,5 +1,7 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma, resolveEmployeeObjectId } from '@/lib/prisma';
+import { canAddEmployee } from '@/lib/services/subscription-service';
 import {
   generateRequisitionNumber,
   generateJobCode,
@@ -551,6 +553,14 @@ export async function convertCandidateToEmployee(
     throw new Error(`Candidate already converted (ID: ${candidate.convertedEmployeeId})`);
   }
 
+  // Enforce client subscription seat quota (cannot bypass via ATS conversion)
+  if (options.clientId) {
+    const quota = await canAddEmployee(options.clientId);
+    if (!quota.allowed) {
+      throw new Error(quota.reason || 'Subscription employee seat limit reached');
+    }
+  }
+
   const latestOffer = candidate.offers[0];
   const finalDesignation = options.designation || latestOffer?.offeredRole || candidate.opening?.title || 'Associate';
   const finalCtc = options.offeredCtc || latestOffer?.offeredCtc || candidate.expectedCtc || 600000;
@@ -585,7 +595,7 @@ export async function convertCandidateToEmployee(
       });
     }
 
-    const defaultPwd = options.defaultPassword || `GI#Emp${Math.floor(1000 + Math.random() * 9000)}`;
+    const defaultPwd = options.defaultPassword || `${crypto.randomBytes(12).toString('base64url')}!A1`;
     const hashedPassword = await bcrypt.hash(defaultPwd, 10);
 
     userAccount = await prisma.user.create({
@@ -595,6 +605,7 @@ export async function convertCandidateToEmployee(
         roleId: empRole.id,
         isActive: true,
         isSuspended: false,
+        parentClientId: options.clientId || null,
       },
     });
   }

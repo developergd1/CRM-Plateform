@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma, getEmployeeLookup } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/auth';
-import { isAdminOrHR } from '@/lib/rbac';
+import { getSessionUser, revokeUserSessions } from '@/lib/auth';
+import { isAdminOrHR, hasAdminPermission } from '@/lib/rbac';
+import { isStrongPassword, sanitizeError } from '@/lib/api-guard';
 import { logAuditEvent } from '@/lib/audit';
 
 export async function POST(
@@ -48,17 +50,21 @@ export async function POST(
         { status: 403 }
       );
     }
+    if (isAdmin && !hasAdminPermission(user, 'password-requests')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'password-requests'" }, { status: 403 });
+    }
 
     const body = await req.json().catch(() => ({}));
+    const generatedPwd = `${crypto.randomBytes(9).toString('base64url')}!A1`;
     const newPassword =
       body.password?.trim() ||
       body.newPassword?.trim() ||
       body.customPassword?.trim() ||
-      `Emp#${Math.floor(1000 + Math.random() * 9000)}`;
+      generatedPwd;
 
-    if (newPassword.length < 4) {
+    if (!isStrongPassword(newPassword)) {
       return NextResponse.json(
-        { error: 'Password must be at least 4 characters long.' },
+        { error: 'Password must be at least 8 characters long and contain both letters and numbers/symbols.' },
         { status: 400 }
       );
     }
@@ -117,17 +123,8 @@ export async function POST(
         },
       });
 
-      // Revoke old active sessions safely if model exists
-      try {
-        if ((prisma as any).activeUserSession) {
-          await (prisma as any).activeUserSession.updateMany({
-            where: { userId: targetUserId },
-            data: { isValid: false },
-          });
-        }
-      } catch (err) {
-        // Non-critical session cleanup error
-      }
+      // Revoke old active sessions and invalidate cache immediately
+      await revokeUserSessions(targetUserId).catch(() => {});
     }
 
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
