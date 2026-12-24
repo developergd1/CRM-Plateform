@@ -92,28 +92,24 @@ export async function getSessionUser(req?: NextRequest): Promise<AuthUser | null
 
     if (!token) return null;
 
-    const cached = sessionUserCache.get(token);
-    if (cached && Date.now() < cached.expiresAt) {
-      return cached.user;
-    }
-
     const decoded = verifyToken(token);
-    if (!decoded || !decoded.userId) {
+    if (!decoded || !decoded.userId || !decoded.jti) {
       sessionUserCache.delete(token);
       return null;
     }
 
-    // Verify server-side session revocation when JWT includes jti
-    if (decoded.jti) {
-      const sessionRec = await prisma.activeUserSession.findUnique({
-        where: { sessionToken: decoded.jti },
-        select: { isValid: true, expiresAt: true },
-      });
-      if (sessionRec && (!sessionRec.isValid || sessionRec.expiresAt < new Date())) {
-        sessionUserCache.delete(token);
-        return null;
-      }
+    // Always consult the session row so revocation is enforced across app instances.
+    const sessionRec = await prisma.activeUserSession.findUnique({
+      where: { sessionToken: decoded.jti },
+      select: { isValid: true, expiresAt: true },
+    });
+    if (!sessionRec || !sessionRec.isValid || sessionRec.expiresAt < new Date()) {
+      sessionUserCache.delete(token);
+      return null;
     }
+
+    const cached = sessionUserCache.get(token);
+    if (cached && Date.now() < cached.expiresAt) return cached.user;
 
     // Fetch user, employee and client status from DB for real-time suspension / block enforcement
     const user = await prisma.user.findUnique({

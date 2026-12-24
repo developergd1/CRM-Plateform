@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { isAdminOrHR } from '@/lib/rbac';
+import { hasAdminPermission, isAdminOrHR } from '@/lib/rbac';
 import { prisma } from '@/lib/prisma';
 import { getHrmConfiguration, updateHrmConfiguration } from '@/services/hrm/config.service';
 import { getClientAttendancePolicy } from '@/services/hrm/attendance-sync.service';
@@ -39,6 +39,9 @@ export async function POST(req: NextRequest) {
 
     if (!isAdminOrHR(user.role) && user.role !== 'CLIENT') {
       return NextResponse.json({ error: 'Forbidden: Configuration requires Admin, HR, or Client role' }, { status: 403 });
+    }
+    if (isAdminOrHR(user.role) && !hasAdminPermission(user, 'hrm-configuration')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'hrm-configuration'" }, { status: 403 });
     }
 
     const tenantContext = await getTenantContext(req);
