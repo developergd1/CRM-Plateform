@@ -878,7 +878,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-rose-600 text-[#0D9488] hover:text-white border border-teal-200 hover:border-rose-600 text-xs font-bold transition-all shrink-0 cursor-pointer"
               title="Back to Modules"
             >
-              <span>Back to Modules</span>
+              <span className="hidden sm:inline">Back to Modules</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -892,7 +892,7 @@ export const ClientPortalShell: React.FC<ClientPortalShellProps> = ({ initialTab
         )}
 
         {/* Scrollable Main Content */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 text-slate-800 space-y-6">
+        <main className="responsive-main flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 text-slate-800 space-y-6">
           <div className="w-full max-w-[1600px] mx-auto space-y-6">
             {parsedRoute.isUnknown ? (
               <div className="max-w-md mx-auto my-12 bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-4 shadow-sm">

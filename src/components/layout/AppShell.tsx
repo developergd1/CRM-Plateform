@@ -41,6 +41,7 @@ import { hrmStore } from '@/lib/hrmStore';
 export const AppShell: React.FC = () => {
   const { user, loading, activeTab, setActiveTab } = useAuth();
   const [mounted, setMounted] = React.useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
   React.useEffect(() => {
     setMounted(true);
@@ -173,17 +174,31 @@ export const AppShell: React.FC = () => {
     <div className="flex h-screen bg-slate-100/70 overflow-hidden font-sans">
       <PresenceTracker activeTab={activeTab} />
 
-      {/* Sidebar */}
-      <Sidebar />
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      <Sidebar
+        mobileOpen={mobileMenuOpen}
+        onMobileClose={() => setMobileMenuOpen(false)}
+      />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header onSearchSelect={(term) => {
-          if (term.startsWith('CLI-') || term.toLowerCase().includes('client')) setActiveTab('clients');
-          else if (term.startsWith('GI-EMP-') || term.startsWith('EMP-')) setActiveTab('employees');
-        }} />
+        <Header
+          onMenuClick={() => setMobileMenuOpen(true)}
+          onSearchSelect={(term) => {
+            if (term.startsWith('CLI-') || term.toLowerCase().includes('client')) setActiveTab('clients');
+            else if (term.startsWith('GI-EMP-') || term.startsWith('EMP-')) setActiveTab('employees');
+          }}
+        />
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="responsive-main flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <div className="w-full max-w-[1600px] mx-auto">
             {renderActiveView()}
           </div>

@@ -96,7 +96,7 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:text-[#0D9488] bg-slate-100 hover:bg-[#0D9488]/10 transition-all cursor-pointer border border-slate-200"
           >
             <ArrowLeft className="w-3.5 h-3.5 text-[#0D9488]" />
-            <span>{activeTab !== 'overview' ? 'Back to Analytics' : 'Back to Gateway'}</span>
+            <span className="hidden sm:inline">{activeTab !== 'overview' ? 'Back to Analytics' : 'Back to Gateway'}</span>
           </button>
         </div>
 
@@ -147,7 +147,7 @@ export const HrmPlatformShell: React.FC<HrmPlatformShellProps> = ({
       </div>
 
       {/* Full-Width Admin Analytics & Governance Workspace */}
-      <main className="flex-1 p-4 md:p-6 overflow-y-auto bg-slate-50">
+      <main className="responsive-main flex-1 p-4 md:p-6 overflow-y-auto bg-slate-50">
         <div className="w-full space-y-6">
           {user?.isDelegated && !canAccessHrmSection(user, activeTab) ? (
             <div className="max-w-md mx-auto my-12 bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-4 shadow-sm">

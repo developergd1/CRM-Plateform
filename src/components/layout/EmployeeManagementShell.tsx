@@ -50,6 +50,7 @@ export const EmployeeManagementShell: React.FC<EmployeeManagementShellProps> = (
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<string>('ems-overview');
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const renderActiveView = () => {
     switch (activeTab) {
@@ -146,13 +147,30 @@ export const EmployeeManagementShell: React.FC<EmployeeManagementShellProps> = (
     <div className="flex h-screen bg-slate-100/70 overflow-hidden font-sans select-none">
       <PresenceTracker activeTab={activeTab} />
 
-      {/* Dedicated Employee Sidebar with 6 Modules + Overview */}
-      <EmployeeSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      <EmployeeSidebar
+        activeTab={activeTab}
+        setActiveTab={(tab) => {
+          setActiveTab(tab);
+          setMobileMenuOpen(false);
+        }}
+        mobileOpen={mobileMenuOpen}
+        onMobileClose={() => setMobileMenuOpen(false)}
+      />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Single Unified Header Bar: Search on Left, Icons & Switcher on Top-Right */}
         <Header
+          onMenuClick={() => setMobileMenuOpen(true)}
           onSearchSelect={() => {
             setActiveTab('employees');
           }}
@@ -165,7 +183,7 @@ export const EmployeeManagementShell: React.FC<EmployeeManagementShellProps> = (
         />
 
         {/* Page Main View */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="responsive-main flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <div className="w-full max-w-[1600px] mx-auto">
             {renderActiveView()}
           </div>

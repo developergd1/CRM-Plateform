@@ -25,6 +25,7 @@ import {
   Sliders,
   CheckSquare,
   LogOut,
+  X,
 } from 'lucide-react';
 
 interface NavItem {
@@ -40,7 +41,15 @@ interface NavSection {
   items: NavItem[];
 }
 
-export const Sidebar: React.FC = () => {
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  mobileOpen = false,
+  onMobileClose,
+}) => {
   const { user, activeTab, setActiveTab, logout } = useAuth();
   const [pendingResetCount, setPendingResetCount] = useState<number>(0);
 
@@ -121,10 +130,22 @@ export const Sidebar: React.FC = () => {
   const isDashboardActive = activeTab === 'dashboard';
 
   return (
-    <aside className="w-64 bg-white text-slate-800 flex flex-col shrink-0 border-r border-slate-200 select-none">
+    <aside
+      className={`fixed inset-y-0 left-0 z-50 w-72 bg-white text-slate-800 flex flex-col shrink-0 border-r border-slate-200 select-none transform transition-transform duration-300 ease-out lg:static lg:w-64 lg:translate-x-0 ${
+        mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+      }`}
+    >
       {/* Brand Header - Seamlessly matching top header bar height (h-16) */}
-      <div className="h-16 flex items-center px-5 border-b border-slate-200 bg-white">
+      <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200 bg-white">
         <GrowthIndiaLogo size="sm" />
+        <button
+          type="button"
+          onClick={onMobileClose}
+          className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+          aria-label="Close navigation menu"
+        >
+          <X className="w-5 h-5" />
+        </button>
       </div>
 
       {/* Navigation Links Area with cursor-pointer and hover text-highlighting */}
@@ -133,7 +154,10 @@ export const Sidebar: React.FC = () => {
         {isAllowed('dashboard') && (
           <div>
             <button
-              onClick={() => setActiveTab('dashboard')}
+              onClick={() => {
+                setActiveTab('dashboard');
+                onMobileClose?.();
+              }}
               className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer group ${
                 isDashboardActive
                   ? 'bg-teal-600 text-white font-bold shadow-xs'
@@ -192,7 +216,10 @@ export const Sidebar: React.FC = () => {
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => setActiveTab(item.id)}
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          onMobileClose?.();
+                        }}
                         className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer group ${
                           isActive
                             ? 'bg-teal-600 text-white font-bold shadow-xs'

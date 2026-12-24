@@ -30,6 +30,7 @@ import {
   ChevronDown,
   ChevronUp,
   LogOut,
+  X,
 } from 'lucide-react';
 
 interface EmployeeSidebarProps {
@@ -37,6 +38,8 @@ interface EmployeeSidebarProps {
   setActiveTab: (tab: string) => void;
   pendingLeavesCount?: number;
   pendingRegularizationsCount?: number;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 }
 
 export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
@@ -44,6 +47,8 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
   setActiveTab,
   pendingLeavesCount = 0,
   pendingRegularizationsCount = 0,
+  mobileOpen = false,
+  onMobileClose,
 }) => {
   const { user, logout } = useAuth();
   const [counts, setCounts] = useState({
@@ -108,10 +113,22 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
   `;
 
   return (
-    <aside className="w-64 bg-white text-slate-800 flex flex-col shrink-0 border-r border-slate-200 select-none h-screen">
+    <aside
+      className={`fixed inset-y-0 left-0 z-50 w-72 bg-white text-slate-800 flex flex-col shrink-0 border-r border-slate-200 select-none h-screen transform transition-transform duration-300 ease-out lg:static lg:w-64 lg:translate-x-0 ${
+        mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+      }`}
+    >
       {/* Brand Header */}
-      <div className="h-16 flex items-center px-5 border-b border-slate-200 bg-white shrink-0">
+      <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200 bg-white shrink-0">
         <GrowthIndiaLogo size="sm" />
+        <button
+          type="button"
+          onClick={onMobileClose}
+          className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+          aria-label="Close navigation menu"
+        >
+          <X className="w-5 h-5" />
+        </button>
       </div>
 
       {/* Nav items list */}
