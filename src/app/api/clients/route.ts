@@ -50,6 +50,8 @@ export async function GET(req: NextRequest) {
           { assignedEmployeeId: currentEmp.id },
           { createdById: currentEmp.id },
         ];
+      } else {
+        return NextResponse.json({ error: 'Forbidden: Employee profile is not linked.' }, { status: 403 });
       }
     } else {
       if (status) where.status = status;

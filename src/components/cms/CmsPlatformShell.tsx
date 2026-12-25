@@ -172,7 +172,7 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:text-[#0D9488] bg-slate-100 hover:bg-[#0D9488]/10 transition-all cursor-pointer border border-slate-200"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-[#0D9488]" />
-              <span>{backLabel}</span>
+              <span className="hidden sm:inline">{backLabel}</span>
             </button>
           ) : (
             <button
@@ -181,7 +181,7 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:text-[#0D9488] bg-slate-100 hover:bg-[#0D9488]/10 transition-all cursor-pointer border border-slate-200"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-[#0D9488]" />
-              <span>Back to Gateway</span>
+              <span className="hidden sm:inline">Back to Gateway</span>
             </button>
           )}
         </div>
@@ -236,7 +236,7 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({
       <div className="flex-1 flex overflow-hidden">
         {activeTab === 'cms-hub' ? (
           /* CMS Hub: Beautiful Animated Boxes (Medium Size) */
-          <main className="flex-1 flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8 overflow-y-auto">
+          <main className="responsive-main flex-1 flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8 overflow-y-auto">
             <div className="max-w-5xl w-full mx-auto space-y-6 my-auto">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-5">
                 {cmsBoxes.map((box) => {
@@ -274,7 +274,7 @@ export const CmsPlatformShell: React.FC<CmsPlatformShellProps> = ({
           </main>
         ) : (
           /* Sub-Views (100% full screen width, maximum readability) */
-          <main className="flex-1 p-4 md:p-8 overflow-y-auto bg-slate-50">
+          <main className="responsive-main flex-1 p-4 md:p-8 overflow-y-auto bg-slate-50">
             {activeTab === 'cms-dashboard' && (
               <CmsDashboardView
                 onNavigateTab={(tab, clientId) => {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser, invalidateSessionUserCache } from '@/lib/auth';
+import { hasAdminPermission } from '@/lib/rbac';
 import { logAuditEvent } from '@/lib/audit';
 
 export async function GET(
@@ -34,7 +35,7 @@ export async function PATCH(
 ) {
   try {
     const user = await getSessionUser(req);
-    if (!user || !['SUPER_ADMIN', 'ADMIN'].includes(user.role)) {
+    if (!user || !['SUPER_ADMIN', 'ADMIN'].includes(user.role) || !hasAdminPermission(user, 'admin-invites')) {
       return NextResponse.json({ error: 'Forbidden: Admin privileges required.' }, { status: 403 });
     }
 
@@ -48,6 +49,10 @@ export async function PATCH(
 
     const body = await req.json();
     const { action, role, designation, department, permissions, notes } = body;
+
+    if (role === 'SUPER_ADMIN' && user.role !== 'SUPER_ADMIN') {
+      return NextResponse.json({ error: 'Forbidden: Only a Super Administrator can grant Super Administrator access.' }, { status: 403 });
+    }
 
     const updateData: any = {};
 

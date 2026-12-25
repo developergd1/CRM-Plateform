@@ -11,7 +11,22 @@ export async function GET(req: NextRequest) {
 
     const tenantContext = await getTenantContext(req);
     const { searchParams } = new URL(req.url);
-    const employeeId = searchParams.get('employeeId') || undefined;
+    let employeeId = searchParams.get('employeeId') || undefined;
+
+    if (user.role === 'EMPLOYEE') {
+      const ownEmployeeId = user.employeeProfile?.id || user.employeeId;
+      if (!ownEmployeeId || (employeeId && employeeId !== ownEmployeeId && employeeId !== user.employeeId)) {
+        return NextResponse.json({ error: 'Forbidden: You can only view your own appraisals.' }, { status: 403 });
+      }
+      employeeId = ownEmployeeId;
+    }
+
+    if (user.role === 'CLIENT' && employeeId) {
+      const { assertEmployeeInTenant } = await import('@/lib/tenant');
+      if (!tenantContext?.clientDocId || !(await assertEmployeeInTenant(employeeId, tenantContext.clientDocId))) {
+        return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization.' }, { status: 403 });
+      }
+    }
 
     const appraisals = await getPmsAppraisals({
       employeeId,

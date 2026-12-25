@@ -10,6 +10,7 @@ import {
   Search,
   KeyRound,
   AlertCircle,
+  Menu,
 } from 'lucide-react';
 import { PasswordResetRequestsModal } from '@/components/auth/PasswordResetRequestsModal';
 import { formatClockTime } from '@/components/common/TimePicker12';
@@ -18,9 +19,10 @@ import { NotificationBell } from '@/components/notifications/NotificationBell';
 interface HeaderProps {
   onSearchSelect?: (term: string) => void;
   rightSlot?: React.ReactNode;
+  onMenuClick?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onSearchSelect, rightSlot }) => {
+export const Header: React.FC<HeaderProps> = ({ onSearchSelect, rightSlot, onMenuClick }) => {
   const { user, todayAttendance, checkIn, checkOut, startBreak, endBreak } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
@@ -122,9 +124,20 @@ export const Header: React.FC<HeaderProps> = ({ onSearchSelect, rightSlot }) => 
   };
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-30 shadow-xs">
+    <header className="h-16 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between sticky top-0 z-30 shadow-xs">
+      {onMenuClick && (
+        <button
+          type="button"
+          onClick={onMenuClick}
+          className="lg:hidden p-2 mr-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 shrink-0"
+          aria-label="Open navigation menu"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+      )}
+
       {/* Search Bar with Global Search Dropdown */}
-      <div className="flex items-center gap-4 flex-1 max-w-md relative">
+      <div className="flex items-center gap-4 flex-1 min-w-0 max-w-md relative">
         <div className="relative w-full">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -266,7 +279,7 @@ export const Header: React.FC<HeaderProps> = ({ onSearchSelect, rightSlot }) => 
       )}
 
       {/* Right Controls: Icons & Compact Platform Switcher */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 ml-2 shrink-0">
         {/* Attendance Punch Widget for Employees if active */}
         {(!user || !['ADMIN', 'SUPER_ADMIN', 'ADMIN_HR'].includes(user.role)) && (
           <div className="hidden lg:flex items-center bg-slate-50 border border-slate-200 rounded-xl p-1 gap-2 shadow-xs">

@@ -35,6 +35,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       );
     }
 
+    if (isAdmin && !hasAdminPermission(user, 'employees')) {
+      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'employees'" }, { status: 403 });
+    }
+
     // Safety guard: Prevent blocking the primary Super Admin or own active session
     if (employee.employeeId === 'GI-EMP-000001' || employee.user?.role?.name === 'SUPER_ADMIN') {
       return NextResponse.json(
@@ -70,10 +74,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         updatedBy: actorIdentifier,
       },
     });
-
-    if (isAdmin && !hasAdminPermission(user, 'employees')) {
-      return NextResponse.json({ error: "Forbidden: Missing delegated permission 'employees'" }, { status: 403 });
-    }
 
     // 2. Disable User account immediately
     if (employee.userId) {

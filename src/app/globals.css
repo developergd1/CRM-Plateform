@@ -432,7 +432,78 @@ html, body {
 @media (max-width: 768px) {
   table {
     display: block;
+    width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+
+  table thead,
+  table tbody {
+    min-width: max-content;
+  }
+}
+
+/* Shared responsive safety layer for all application shells and views */
+html,
+body,
+#__next {
+  width: 100%;
+  min-width: 0;
+}
+
+img,
+canvas,
+video,
+svg {
+  max-width: 100%;
+}
+
+input,
+select,
+textarea,
+button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+pre,
+code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.responsive-main,
+.responsive-main > div {
+  min-width: 0;
+}
+
+.overflow-x-auto {
+  overscroll-behavior-inline: contain;
+}
+
+@media (max-width: 480px) {
+  .responsive-main {
+    padding: 0.75rem;
+  }
+
+  .grid-cols-3,
+  .grid-cols-4,
+  .grid-cols-5,
+  .grid-cols-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 360px) {
+  .responsive-main {
+    padding: 0.625rem;
+  }
+
+  .grid-cols-2,
+  .grid-cols-3,
+  .grid-cols-4,
+  .grid-cols-5,
+  .grid-cols-6 {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
   }
 }

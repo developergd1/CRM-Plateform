@@ -469,7 +469,7 @@ export const EmployeeDetailDrawer: React.FC<DrawerProps> = ({
         </header>
 
         {/* Main Content Viewport */}
-        <main className="flex-1 max-w-[1760px] mx-auto w-full px-4 sm:px-8 lg:px-12 py-6 space-y-6">
+        <main className="responsive-main flex-1 max-w-[1760px] mx-auto w-full px-4 sm:px-8 lg:px-12 py-6 space-y-6">
           {loading ? (
             <div className="min-h-[500px] flex flex-col items-center justify-center space-y-3">
               <div className="animate-spin rounded-full h-10 w-10 border-2 border-slate-200 border-t-teal-600" />

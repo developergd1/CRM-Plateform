@@ -51,7 +51,7 @@ export const AdminPlatformGateway: React.FC<AdminPlatformGatewayProps> = ({
   }, [user, hasCmsAccess, hasHrmAccess, onSelectPlatform]);
 
   return (
-    <div className="h-screen max-h-screen bg-slate-50/60 text-slate-900 flex flex-col justify-between p-4 md:px-8 md:py-4 overflow-hidden font-sans select-none">
+    <div className="relative h-screen max-h-screen bg-slate-50/60 text-slate-900 flex flex-col justify-between p-4 md:px-8 md:py-4 overflow-hidden font-sans select-none">
       {/* Subtle brand ambient accents */}
       <div className="absolute top-0 right-1/4 w-[500px] h-[500px] bg-[#0D9488]/5 rounded-full blur-[140px] pointer-events-none" />
       <div className="absolute bottom-0 left-1/4 w-[400px] h-[400px] bg-[#0D9488]/4 rounded-full blur-[120px] pointer-events-none" />
@@ -106,7 +106,7 @@ export const AdminPlatformGateway: React.FC<AdminPlatformGatewayProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col justify-center py-4 md:py-6 my-auto overflow-hidden">
+      <main className="responsive-main flex-1 flex flex-col justify-center py-4 md:py-6 my-auto overflow-y-auto">
         {/* Title */}
         <div className="text-center max-w-xl mx-auto mb-6 md:mb-8 shrink-0">
           <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">

@@ -263,7 +263,7 @@ export const EmployeePortalShell: React.FC = () => {
         </header>
 
         {/* Main Content Scrollable Area */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 text-slate-800 space-y-6">
+        <main className="responsive-main flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 text-slate-800 space-y-6">
           <div className="w-full max-w-[1600px] mx-auto space-y-6">
             {parsedRoute.isUnknown ? (
               <div className="max-w-md mx-auto my-12 bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-4 shadow-sm">

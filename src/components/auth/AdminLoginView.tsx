@@ -67,7 +67,7 @@ export const AdminLoginView: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-screen w-full flex items-center justify-center p-4 sm:p-6 bg-slate-50 text-slate-900 font-sans selection:bg-teal-600 selection:text-white">
+    <div className="relative min-h-screen w-full flex items-center justify-center p-4 sm:p-6 bg-slate-50 text-slate-900 font-sans selection:bg-teal-600 selection:text-white overflow-hidden">
       {/* Clean, subtle ambient brand accents matching platform gateway */}
       <div className="absolute top-0 right-1/4 w-[500px] h-[500px] bg-teal-500/[0.05] rounded-full blur-[140px] pointer-events-none" />
       <div className="absolute bottom-0 left-1/4 w-[500px] h-[500px] bg-orange-500/[0.04] rounded-full blur-[140px] pointer-events-none" />

@@ -33,6 +33,13 @@ export async function GET(req: NextRequest) {
       employeeId = ownEmpId || null;
     }
 
+    if (user.role === 'CLIENT' && employeeId) {
+      const { assertEmployeeInTenant } = await import('@/lib/tenant');
+      if (!targetClientId || !(await assertEmployeeInTenant(employeeId, targetClientId))) {
+        return NextResponse.json({ error: 'Forbidden: Employee does not belong to your organization.' }, { status: 403 });
+      }
+    }
+
     const leaveTypes = await getLeaveTypes();
     const applications = await getLeaveApplications({
       employeeId: employeeId || undefined,
